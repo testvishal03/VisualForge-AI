@@ -25,6 +25,7 @@ data/voice-samples/
 *.pending.*
 
 # Secrets and machine-specific files
+data/youtube/
 .env
 .env.*
 *.local.json

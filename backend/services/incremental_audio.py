@@ -5,6 +5,7 @@ import tempfile
 import wave
 
 from backend.services.director import sentences
+from backend.services.pronunciation import respell
 
 from backend.services.run_state import file_hash, fingerprint
 from backend.services.script_generator import write_json_atomic
@@ -38,15 +39,19 @@ def level(pcm: bytes) -> bytes:
     return np.round(np.clip(audio * gain, -1, 32767/32768) * 32768).astype('<i2').tobytes()
 
 
-def speech_key(narration, voice=DEFAULT_VOICE, directed=False):
+def speech_key(narration, voice=DEFAULT_VOICE, directed=False, lexicon=None):
     settings = {'narration': narration, 'voice': voice, 'engine': 'kokoro-onnx-0.6.1-v1.0', 'speed': 1, 'seed': SEED}
     if directed:
         settings['timing'] = TIMING
+    # Only narration a dictionary entry changes gets a new key, so unrelated scenes keep their audio.
+    spoken = respell(narration, lexicon)
+    if spoken != narration:
+        settings['spoken'] = spoken
     return fingerprint(settings)
 
 
-def cached_speech(public_dir: Path, narration: str, voice=DEFAULT_VOICE, directed=False):
-    key = speech_key(narration, voice, directed)
+def cached_speech(public_dir: Path, narration: str, voice=DEFAULT_VOICE, directed=False, lexicon=None):
+    key = speech_key(narration, voice, directed, lexicon)
     wav = public_dir/'audio'/key/'scene-1.wav'
     try:
         record = json.loads(wav.with_suffix('.json').read_text(encoding='utf-8'))
@@ -110,17 +115,19 @@ def sentence_speech(narration, pending, voice, synthesizer):
     return beats
 
 
-def generate_incremental(source: Path, output: Path, public_dir: Path, voice=DEFAULT_VOICE, synthesizer=None, directed=False):
+def generate_incremental(source: Path, output: Path, public_dir: Path, voice=DEFAULT_VOICE, synthesizer=None, directed=False, lexicon=None):
     data = load_source(source)
-    synthesizer = synthesizer or (generate_timed_speech if directed else generate_speech)
+    if synthesizer is None:
+        speak = generate_timed_speech if directed else generate_speech
+        synthesizer = lambda text, path, chosen: speak(text, path, chosen, lexicon=lexicon)
     enriched, generated, reused = [], [], []
     for scene in data['scenes']:
-        cached = cached_speech(public_dir, scene['narration'], voice, directed)
+        cached = cached_speech(public_dir, scene['narration'], voice, directed, lexicon)
         if cached:
             wav, duration = cached
             reused.append(scene['id'])
         else:
-            key = speech_key(scene['narration'], voice, directed)
+            key = speech_key(scene['narration'], voice, directed, lexicon)
             directory = public_dir/'audio'/key
             directory.mkdir(parents=True, exist_ok=True)
             wav = directory/'scene-1.wav'

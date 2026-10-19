@@ -241,7 +241,18 @@ test('bookends shift complete narration and extend the composition at any FPS',(
     assert.equal(timeline.scenes[1].from,7.5*fps);
     assert.equal(timeline.outroFrom,14*fps);
     assert.equal(timeline.durationInFrames,19*fps);
+    assert.equal(timeline.endFrames,0);
   }
+});
+
+test('the end screen adds 20 seconds after the outro and logos must be image data URIs',()=>{
+  const data={title:'Lesson',style:{theme:'forest' as const,brand:'Learn',showOutro:true,endScreen:true},scenes:[scene(1,4)]};
+  const timeline=buildTimeline(data,30);
+  assert.equal(timeline.endFrom,timeline.outroFrom+5*30);
+  assert.equal(timeline.durationInFrames,timeline.endFrom+20*30);
+  assert.doesNotThrow(()=>validateVideoData({...data,style:{...data.style,logo:'data:image/png;base64,iVBORw0KGgo='}}));
+  for(const logo of ['https://example.com/logo.png','data:text/html;base64,PGI+','data:image/png;base64,<script>'])
+    assert.throws(()=>validateVideoData({...data,style:{...data.style,logo}}),/logo/);
 });
 
 test('statistic and code scenes reject invented numbers and empty code',()=>{

@@ -1,5 +1,6 @@
 """Local-only review editor. No accounts, database, hosted services or web framework."""
 import argparse
+import hashlib
 import json
 import mimetypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -9,7 +10,7 @@ import secrets
 import socket
 import sys
 import threading
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -17,6 +18,8 @@ from backend.llm.prompts import normalize_topic
 from backend.schemas.video_schema import VideoScript, words
 from backend.services.editor_store import EditorStore, document_from_video, quality
 from backend.services.editor_jobs import EditorJobs
+from backend.services.episode_queue import EpisodeQueue, start_script_project
+from backend.services.youtube import Uploads, YouTube, YouTubeError, episode_plan, uploaded
 from backend.services.incremental_audio import cached_speech
 from backend.services.director import script_to_video, build_direction
 
@@ -39,6 +42,9 @@ class LocalHTTPServer(ThreadingHTTPServer):
 def make_server(port=8765, root=ROOT, directory=None):
     store = EditorStore(directory or root/'data/editor')
     jobs = EditorJobs(root, store)
+    queue = EpisodeQueue(store, jobs)
+    youtube = YouTube(root/'data/youtube')
+    uploads = Uploads(youtube)
     token = secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
@@ -56,11 +62,20 @@ def make_server(port=8765, root=ROOT, directory=None):
             self.send_header('Content-Length', str(size))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
 
         def json_response(self, data, code=200):
             raw = json.dumps(data, ensure_ascii=False).encode('utf-8')
             self.common_headers(code, 'application/json; charset=utf-8', len(raw))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def page_response(self, title, text, code=200):
+            from html import escape
+            raw = (f'<!doctype html><meta charset="utf-8"><title>{escape(title)}</title>'
+                   f'<body style="font-family:Segoe UI,Arial,sans-serif;background:#0b1020;color:#e8ecf8;padding:48px">'
+                   f'<h1>{escape(title)}</h1><p>{escape(text)}</p></body>').encode('utf-8')
+            self.common_headers(code, 'text/html; charset=utf-8', len(raw))
             self.end_headers()
             self.wfile.write(raw)
 
@@ -101,6 +116,20 @@ def make_server(port=8765, root=ROOT, directory=None):
                 return self.json_response({'error': 'Local origin required'}, 403)
             path = urlsplit(self.path).path
             try:
+                query = parse_qs(urlsplit(self.path).query)
+                if path == '/' and youtube.is_callback(query.get('state', [''])[0]):
+                    # Google sends the creator back here after they allow uploads to their channel.
+                    try:
+                        if query.get('error'):
+                            raise ValueError(f"Google sign-in was not completed ({query['error'][0]}).")
+                        channel = youtube.finish(query['state'][0], query.get('code', [''])[0])
+                        return self.page_response('YouTube connected', f"VisualForge can now upload to \"{channel['title']}\". Close this tab and return to the studio.")
+                    except (ValueError, YouTubeError, OSError) as exc:
+                        return self.page_response('YouTube was not connected', str(exc), 400)
+                if path == '/api/youtube':
+                    project_id = query.get('project', [''])[0]
+                    done = uploaded(store.folder(project_id)) if project_id else None
+                    return self.json_response({**youtube.status(), 'upload': uploads.state, 'uploaded': done})
                 if path in {'/', '/app.js', '/storyboard.js', '/style.css', '/creator.js', '/creator.css', '/progress.js', '/script-fixes.js', '/episode-review.js'}:
                     return self.file_response(root/'review' / ('index.html' if path=='/' else path[1:]))
                 if path == '/api/config':
@@ -120,6 +149,21 @@ def make_server(port=8765, root=ROOT, directory=None):
                             target.parent.mkdir(parents=True, exist_ok=True)
                             pending = target.with_suffix('.pending.wav')
                             generate_speech(VOICE_SAMPLE_TEXT, pending, sample[1])
+                            pending.replace(target)
+                    return self.file_response(target)
+                if path == '/api/pronounce':
+                    # Hear dictionary respellings in the chosen voice; short clips are cached by content.
+                    from backend.tts.kokoro_tts import VOICES, generate_speech
+                    query = parse_qs(urlsplit(self.path).query)
+                    voice, text = query.get('voice', [''])[0], query.get('text', [''])[0].strip()
+                    if voice not in VOICES or not 1 <= len(text) <= 300 or any(ord(c) < 32 for c in text):
+                        raise ValueError('Choose a voice and up to 300 characters to hear')
+                    target = root/'data/voice-samples/pronounce'/f"{hashlib.sha256(f'{voice}|{text}'.encode()).hexdigest()[:20]}.wav"
+                    with voice_lock:
+                        if not target.is_file():
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            pending = target.with_suffix('.pending.wav')
+                            generate_speech(text, pending, voice)
                             pending.replace(target)
                     return self.file_response(target)
                 chapter_media = re.fullmatch(r'/media/([a-f0-9]{12})/chapter/([a-f0-9]{12})/(draft|style)', path)
@@ -160,6 +204,8 @@ def make_server(port=8765, root=ROOT, directory=None):
                     return self.json_response(catalog)
                 if path == '/api/job':
                     return self.json_response(jobs.status())
+                if path == '/api/queue':
+                    return self.json_response(queue.list())
                 if path == '/api/runs':
                     runs = [{'id': 'demo', 'title': 'Current validated script'}] if (root/'data/video.json').is_file() else []
                     for source in (root/'data/runs').glob('*/video.json'):
@@ -221,7 +267,7 @@ def make_server(port=8765, root=ROOT, directory=None):
                     ready = jobs.present(project)
                     if match[2] == 'audio':
                         scene = next(s for s in project['document']['scenes'] if s['uid']==match[3])
-                        cached = cached_speech(root/'renderer/public', scene['narration'], jobs.voice(project['id']), directed=bool(project.get('directed') or any(s['visual'].get('worked') for s in project['document']['scenes'])))
+                        cached = cached_speech(root/'renderer/public', scene['narration'], jobs.voice(project['id']), directed=bool(project.get('directed') or any(s['visual'].get('worked') for s in project['document']['scenes'])), lexicon=jobs.lexicon(project['id']))
                         if not cached:
                             raise FileNotFoundError('Audio needs regeneration')
                         return self.file_response(cached[0])
@@ -305,6 +351,26 @@ def make_server(port=8765, root=ROOT, directory=None):
                         return self.json_response({'error': 'A video is being generated. Preview again when it finishes.'}, 409)
                     output = preview(jobs, text, number, title.strip()[:80] or 'Preview')
                     return self.json_response({'url': f'/media/scene-preview/{output.stem}', 'scene': number})
+                if path == '/api/youtube/client':
+                    youtube.save_client(body.get('json'))
+                    return self.json_response(youtube.status())
+                if path == '/api/youtube/connect':
+                    return self.json_response({'url': youtube.connect_url(f'http://127.0.0.1:{self.server.server_port}/')})
+                if path == '/api/youtube/disconnect':
+                    youtube.disconnect()
+                    return self.json_response(youtube.status())
+                upload = re.fullmatch(r'/api/projects/([a-f0-9]{12})/youtube', path)
+                if upload:
+                    project = store.load(upload[1]); jobs.workspaces.require_active(project['id'])
+                    uploads.start(project['id'], store.folder(project['id']), episode_plan(jobs, project, body))
+                    return self.json_response({**youtube.status(), 'upload': uploads.state, 'uploaded': None}, 202)
+                if path == '/api/queue':
+                    return self.json_response(queue.add(body.get('workspace_id'), body.get('scripts'), body.get('profile', 'final')), 201)
+                if path == '/api/queue/clear':
+                    return self.json_response(queue.clear_finished())
+                queued = re.fullmatch(r'/api/queue/([a-f0-9]{12})/(remove|retry|up)', path)
+                if queued:
+                    return self.json_response(queue.change(queued[1], queued[2]))
                 if path == '/api/check-script':
                     # Read-only: the same conversion and scene rules as Prepare, plus pronunciation checks.
                     from backend.services.script_check import check
@@ -369,32 +435,8 @@ def make_server(port=8765, root=ROOT, directory=None):
                             if type(reviewed) is not bool: raise ValueError('Invalid review setting')
                             minutes = 2 if automatic else body.get('minutes', 1)
                             if mode == 'script':
-                                title = normalize_topic(body['title']) if body.get('title') else None
-                                from backend.services.page_script import looks_like_markdown, page_to_script
-                                from backend.services.canvas import extract
-                                from backend.services import seo as seo_block
-                                text, seo, seo_problem = seo_block.extract(text)
-                                if seo_problem:
-                                    raise ValueError(seo_problem)
-                                text, specs, problems = extract(text)
-                                if problems:
-                                    raise ValueError(f'Scene {problems[0][0]} visual: {problems[0][1]}')
-                                if not specs and looks_like_markdown(text):
-                                    # A pasted page or production script is converted to its spoken words; the
-                                    # narration is still reviewed before anything renders.
-                                    converted = page_to_script(text)
-                                    text = converted['script']
-                                    title = title or (normalize_topic(converted['title']) if converted['title'] else None)
-                                from backend.services.script_projects import create as create_script
-                                project = create_script(store, title, text, specs=specs or None, source={'mode':mode,'text':text,'profile':profile,
-                                    'review_first':reviewed or not bool(body.get('render_now') or automatic),
-                                    'automatic':automatic,'approval_required':reviewed, **({'seo': seo} if seo else {})})
-                                if 'long_video' in project and not automatic:
-                                    project['source']['automatic']=True
-                                    from backend.services.script_generator import write_json_atomic
-                                    write_json_atomic(store.folder(project['id'])/'project.json',project)
-                                jobs.workspaces.home(workspace_id, project['id'], project['topic'])
-                                jobs.start(project['id'], 'auto_generate' if automatic or 'long_video' in project else 'generate')
+                                project = start_script_project(store, jobs, workspace_id=workspace_id, text=text, title=body.get('title'), profile=profile,
+                                                               automatic=automatic, reviewed=reviewed, render_now=bool(body.get('render_now')))
                                 return self.json_response(jobs.present(project),201)
                             else:
                                 if type(minutes) not in (int, float) or not 0.5 <= minutes <= 30:
@@ -466,12 +508,14 @@ def make_server(port=8765, root=ROOT, directory=None):
                     return self.json_response({'error': 'Not found'}, 404)
             except FileNotFoundError:
                 self.json_response({'error': 'Project or run not found'}, 404)
-            except (ValueError, KeyError, TypeError) as exc:
+            except (ValueError, KeyError, TypeError, YouTubeError) as exc:
                 self.json_response({'error': str(exc)}, 400)
 
     server = LocalHTTPServer(('127.0.0.1', port), Handler)
     server.editor_jobs = jobs
     server.editor_store = store
+    server.episode_queue = queue
+    server.youtube_uploads = uploads
     return server
 
 
@@ -480,11 +524,14 @@ if __name__ == '__main__':
     parser.add_argument('--port', type=int, default=8765)
     args = parser.parse_args()
     server = make_server(args.port)
+    # Only the studio works through the episode queue; tests and make_video.py never start it.
+    server.episode_queue.start()
     print(f'VisualForge review editor: http://127.0.0.1:{server.server_port}', flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        server.episode_queue.close()
         server.editor_jobs.close()
         server.server_close()

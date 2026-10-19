@@ -15,6 +15,7 @@ from backend.tts.kokoro_tts import DEFAULT_VOICE, VOICES
 
 FPS = 30
 INTRO_SECONDS, OUTRO_SECONDS, PADDING_SECONDS = 3, 5, .5
+END_SCREEN_SECONDS = 20
 # YouTube shows chapters only with at least three, the first at 0:00, each at least ten seconds.
 MIN_CHAPTERS, MIN_CHAPTER_SECONDS = 3, 10
 STOP = {'a', 'an', 'the', 'and', 'or', 'of', 'to', 'in', 'on', 'for', 'is', 'are', 'how', 'what', 'why', 'with', 'your', 'you', 'do', 'does'}
@@ -41,7 +42,9 @@ def sections(parts, style):
         rows[0][0] = 0  # The intro belongs to the first chapter; chapters must start at 0:00.
         if style.get('showOutro'):
             rows[-1][2] += OUTRO_SECONDS
-    return rows, cursor + (OUTRO_SECONDS if style.get('showOutro') else 0)
+        if style.get('endScreen'):
+            rows[-1][2] += END_SCREEN_SECONDS
+    return rows, cursor + (OUTRO_SECONDS if style.get('showOutro') else 0) + (END_SCREEN_SECONDS if style.get('endScreen') else 0)
 
 
 def chapters(rows):

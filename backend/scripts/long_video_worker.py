@@ -160,22 +160,22 @@ def join(manifest_path):
     stem, props_name = ('draft', 'draft-props.json') if profile == 'draft' else ('video', 'render-props.json')
     chapters = [Path(p) for p in request['chapters']]
     scenes, entries = [], []
-    opening=closing=False
+    opening=closing=ending=False
     for index,chapter in enumerate(chapters):
         props = json.loads((chapter / props_name).read_text(encoding='utf-8'))['videoData']
         flags=props.get('style',{})
-        intro=bool(flags.get('showIntro'));outro=bool(flags.get('showOutro'))
-        if intro and index!=0 or outro and index!=len(chapters)-1:
+        intro=bool(flags.get('showIntro'));outro=bool(flags.get('showOutro'));end=bool(flags.get('endScreen'))
+        if intro and index!=0 or (outro or end) and index!=len(chapters)-1:
             raise ValueError('Bookends belong only at the start and end of a complete video')
-        opening=opening or intro;closing=closing or outro
-        duration = sum(math.ceil((s['duration'] + .5) * 30) for s in props['scenes']) / 30+(3 if intro else 0)+(5 if outro else 0)
+        opening=opening or intro;closing=closing or outro;ending=ending or end
+        duration = sum(math.ceil((s['duration'] + .5) * 30) for s in props['scenes']) / 30+(3 if intro else 0)+(5 if outro else 0)+(20 if end else 0)
         # Paths are internal UUID directories. Quote apostrophes for concat syntax.
         path = (chapter / f'{stem}.mp4').resolve().as_posix().replace("'", "'\\''")
         entries.extend([f"file '{path}'", f'duration {duration:.9f}'])
         for scene in props['scenes']:
             scenes.append({**scene, 'id': len(scenes) + 1})
     combined = folder / f'{stem}-combined-props.json'
-    write_json_atomic(combined, {'videoData': {'title': 'Full video', 'style':{'theme':'ocean','brand':'','showIntro':opening,'showOutro':closing}, 'scenes': scenes}})
+    write_json_atomic(combined, {'videoData': {'title': 'Full video', 'style':{'theme':'ocean','brand':'','showIntro':opening,'showOutro':closing,'endScreen':ending}, 'scenes': scenes}})
     listing = folder / 'chapters.concat.txt'
     listing.write_text('\n'.join(entries) + '\n', encoding='utf-8')
     # Build narration once on a frame-aligned sample timeline to avoid accumulating

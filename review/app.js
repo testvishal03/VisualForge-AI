@@ -986,6 +986,9 @@ function spaceDialog(w) {
   $("space-intro").checked = w ? w.show_intro === true : true;
   $("space-outro").checked = w ? w.show_outro === true : true;
   $("space-music").checked = w ? w.music === true : false;
+  $("space-end-screen").checked = w ? w.end_screen === true : false;
+  showLogo(w?.logo || "");
+  $("space-pronunciations").value = Object.entries(w?.pronunciations || {}).map(([word, say]) => `${word} = ${say}`).join("\n");
   $("space-voice-audio").pause();
   let swatch = $("theme-swatch");
   if (!swatch) {
@@ -1048,6 +1051,47 @@ $("space-voice-play").onclick = async () => {
 $("space-voice-audio").onpause = () => { $("space-voice-play").textContent = "Listen"; };
 $("space-voice-audio").onended = () => { $("space-voice-play").textContent = "Listen"; };
 $("space-voice").onchange = () => $("space-voice-audio").pause();
+/** Channel logo held as a data URI on the workspace; the renderer draws it without file paths. */
+let spaceLogo = "";
+function showLogo(uri) {
+  spaceLogo = uri;
+  $("space-logo-preview").hidden = !uri;
+  if (uri) $("space-logo-preview").src = uri;
+  else $("space-logo-preview").removeAttribute("src");
+  $("space-logo-clear").hidden = !uri;
+}
+$("space-logo").onchange = (e) => guarded(async () => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  if (file.size > 220 * 1024) throw new Error("Choose a logo of at most 220 KB (a 512x512 PNG is plenty).");
+  const uri = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("The logo file could not be read."));
+    reader.readAsDataURL(file);
+  });
+  showLogo(uri);
+});
+$("space-logo-clear").onclick = () => showLogo("");
+/** Dictionary lines `word = how to say it`; the server checks the spelling rules. */
+function pronunciations() {
+  const entries = {};
+  $("space-pronunciations").value.split(/\r?\n/).forEach((line, i) => {
+    if (!line.trim() || line.trim().startsWith("#")) return;
+    const at = line.indexOf("=");
+    if (at < 0) throw new Error(`Pronunciation line ${i + 1}: write it as  word = how to say it`);
+    entries[line.slice(0, at).trim()] = line.slice(at + 1).trim();
+  });
+  return entries;
+}
+$("space-pronounce-play").onclick = () => guarded(async () => {
+  const said = Object.values(pronunciations());
+  if (!said.length) throw new Error("Add a pronunciation first, for example  XGBoost = X G boost");
+  const audio = $("space-pronounce-audio");
+  audio.src = `/api/pronounce?voice=${encodeURIComponent($("space-voice").value)}&text=${encodeURIComponent(said.slice(-6).join(". "))}`;
+  await audio.play();
+});
 $("space-form").onsubmit = (e) => {
   e.preventDefault();
   guarded(async () => {
@@ -1064,6 +1108,9 @@ $("space-form").onsubmit = (e) => {
       show_intro: $("space-intro").checked,
       show_outro: $("space-outro").checked,
       music: $("space-music").checked,
+      pronunciations: pronunciations(),
+      end_screen: $("space-end-screen").checked,
+      logo: spaceLogo,
     };
     const w = await api(
       state.editingSpace

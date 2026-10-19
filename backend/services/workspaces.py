@@ -28,6 +28,22 @@ def next_topic(workspace, project_topics=()):
     return topics[index + 1] if index + 1 < len(topics) else None
 
 
+LOGO_LIMIT = 300_000
+LOGO_TYPES = ('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/svg+xml;base64,')
+
+
+def logo(value):
+    """A channel logo as a PNG, JPEG or SVG data URI of at most about 220 KB, for the intro and end screen."""
+    import base64
+    import binascii
+    if not isinstance(value, str) or not value.startswith(LOGO_TYPES) or len(value) > LOGO_LIMIT:
+        raise ValueError('Use a PNG, JPEG or SVG logo of at most 220 KB.')
+    try:
+        base64.b64decode(value.split(',', 1)[1], validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError('The logo file could not be read.') from None
+    return value
+
 class Workspaces:
     def __init__(self, store):
         self.store = store
@@ -102,12 +118,19 @@ class Workspaces:
         for key in ('show_intro', 'show_outro', 'music'):
             if key in w and not isinstance(w[key], bool):
                 raise ValueError(f'{key} must be true or false')
+        if 'end_screen' in w and not isinstance(w['end_screen'], bool):
+            raise ValueError('end_screen must be true or false')
+        if w.get('logo'):
+            w['logo'] = logo(w['logo'])
+        if 'pronunciations' in w:
+            from backend.services.pronunciation import validate as pronunciations
+            w['pronunciations'] = pronunciations(w['pronunciations'])
 
     def create(self, body):
         with self.store.lock:
             catalog=self.read()
             w=self.new(body.get('name',''), body.get('kind','single'))
-            for key in ('theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic'):
+            for key in ('theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic','pronunciations','end_screen','logo'):
                 if key in body: w[key]=body[key]
             self.validate(w)
             catalog.append(w)
@@ -141,8 +164,8 @@ class Workspaces:
             elif action=='trash': w['deleted']=True
             elif w['deleted']: raise ValueError('Restore this workspace first')
             elif action=='save':
-                old_style = {key:w.get(key) for key in ('theme','brand','voice','show_intro','show_outro','music')}
-                for key in ('name','kind','theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic'):
+                old_style = {key:w.get(key) for key in ('theme','brand','voice','show_intro','show_outro','music','pronunciations','end_screen','logo')}
+                for key in ('name','kind','theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic','pronunciations','end_screen','logo'):
                     if key in body: w[key]=body[key]
                 self.validate(w)
                 if old_style != {key:w.get(key) for key in old_style}:
@@ -158,8 +181,10 @@ class Workspaces:
                 w['episodes']=order
             elif action=='duplicate':
                 duplicate=self.new(w['name'][:110]+' (copy)',w['kind'])
-                for key in ('theme','audience','brand','show_intro','show_outro','music'): duplicate[key]=w.get(key,False)
+                for key in ('theme','audience','brand','show_intro','show_outro','music','end_screen'): duplicate[key]=w.get(key,False)
+                if w.get('logo'): duplicate['logo']=w['logo']
                 duplicate['voice']=w.get('voice',DEFAULT_VOICE)
+                if w.get('pronunciations'): duplicate['pronunciations']=dict(w['pronunciations'])
                 for project_id in w['episodes']:
                     p=self.store.load(project_id)
                     copied=self.store.create(p['topic'],copy.deepcopy(p['document']),source=copy.deepcopy(p.get('source')))
@@ -189,6 +214,11 @@ class Workspaces:
             # Music is added when the narration track is assembled; old workspaces stay without it.
             if w.get('music'):
                 style['music'] = True
+            # Channel branding: the end screen for YouTube end cards, and the logo for the intro and end screen.
+            if w.get('end_screen'):
+                style['endScreen'] = True
+            if w.get('logo'):
+                style['logo'] = w['logo']
             # A series outro can point viewers to the next lesson in the playlist sequence.
             if w['kind'] == 'series' and project_id in w['episodes']:
                 through = w['episodes'][:w['episodes'].index(project_id)+1]

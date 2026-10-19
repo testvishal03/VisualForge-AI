@@ -154,6 +154,7 @@ def nested_jobs(jobs, project):
         titles=[c['title'] for c in project['long_video']['chapters'] if isinstance(c.get('title'),str) and c['title'].strip()][:100]
         return {**style,'showIntro':bool(ids and child_id==ids[0] and style.get('showIntro')),
                 'showOutro':bool(ids and child_id==ids[-1] and style.get('showOutro')),
+                'endScreen':bool(ids and child_id==ids[-1] and style.get('endScreen')),
                 **({'agenda':[t.strip()[:160] for t in titles]} if len(titles)>1 else {})}
     nested.workspaces.style = chapter_style
     nested.workspaces.for_project = lambda _: jobs.workspaces.for_project(project['id'])

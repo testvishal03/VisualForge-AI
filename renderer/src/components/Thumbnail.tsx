@@ -5,7 +5,7 @@ import {isIllustrated} from '../transitions';
 import {fitLabel} from '../labels';
 import {Glyph} from './IllustratedStory';
 import {Icon} from './VisualScene';
-import {CanvasArt, GRID_BACKGROUND} from './CanvasScene';
+import {CanvasArt, GRID_BACKGROUND, StageBackground} from './CanvasScene';
 import {COLORS} from '../canvas';
 
 const font = "'Segoe UI', Selawik, Arial, sans-serif";
@@ -28,7 +28,7 @@ export function keyConcepts(scenes:Scene[], limit = 3) {
 }
 
 function minutes(data:VideoData) {
-  const seconds = data.scenes.reduce((sum, s) => sum + s.duration + .5, 0) + (data.style?.showIntro ? 3 : 0) + (data.style?.showOutro ? 5 : 0);
+  const seconds = data.scenes.reduce((sum, s) => sum + s.duration + .5, 0) + (data.style?.showIntro ? 3 : 0) + (data.style?.showOutro ? 5 : 0) + (data.style?.endScreen ? 20 : 0);
   return seconds < 60 ? `${Math.max(1, Math.round(seconds))} SEC` : `${Math.round(seconds/60)} MIN`;
 }
 
@@ -43,10 +43,27 @@ function DesignedThumbnail({videoData}:{videoData:VideoData}) {
   const longest = Math.max(...words.map(w => w.length));
   const size = Math.max(70, Math.min(150, 560/Math.max(4, longest*.6)));
   return <AbsoluteFill style={{background:GRID_BACKGROUND, fontFamily:font, overflow:'hidden'}}>
-    <div style={{position:'absolute', right:-60, top:70, width:820, height:462, borderRadius:28, overflow:'hidden', transform:'rotate(-3deg)',
-      border:`6px solid ${COLORS.cyan}`, boxShadow:`0 0 60px ${COLORS.cyan}66, 0 30px 80px #000a`, background:GRID_BACKGROUND}}>
-      <svg viewBox="0 0 1920 1080" style={{width:'100%', height:'100%'}}><CanvasArt elements={scene.canvas!.elements} t={scene.duration + 5}/></svg>
-    </div>
+    {/* The tilt and the rounded clip are done inside one SVG; a CSS-rotated, clipped HTML frame left
+        darker rectangles across the scene where Chrome composited it in tiles. */}
+    <svg width={1280} height={720} style={{position:'absolute', left:0, top:0, overflow:'visible'}}>
+      <defs>
+        <clipPath id="thumb-frame"><rect x={520} y={70} width={820} height={462} rx={28}/></clipPath>
+        <filter id="thumb-glow" x="-20%" y="-20%" width="140%" height="160%">
+          <feDropShadow dx={0} dy={30} stdDeviation={40} floodColor="#000" floodOpacity={.65}/>
+          <feDropShadow dx={0} dy={0} stdDeviation={30} floodColor={COLORS.cyan} floodOpacity={.4}/>
+        </filter>
+      </defs>
+      <g transform="rotate(-3 930 301)">
+        <rect x={520} y={70} width={820} height={462} rx={28} fill="#0b1020" filter="url(#thumb-glow)"/>
+        <g clipPath="url(#thumb-frame)">
+          <svg x={520} y={70} width={820} height={462} viewBox="0 0 1920 1080">
+            <StageBackground id="thumb-dots" dot={3.75}/>
+            <CanvasArt elements={scene.canvas!.elements} t={scene.duration + 5}/>
+          </svg>
+        </g>
+        <rect x={523} y={73} width={814} height={456} rx={25} fill="none" stroke={COLORS.cyan} strokeWidth={6}/>
+      </g>
+    </svg>
     <div style={{position:'absolute', left:0, top:0, bottom:0, width:620, background:'linear-gradient(90deg, #0b1020 75%, #0b102000)'}}/>
     {spec.badge && <div style={{position:'absolute', left:60, top:56, padding:'10px 22px', borderRadius:40, background:COLORS.yellow, color:'#0b1020',
       fontSize:30, fontWeight:900, letterSpacing:2}}>{spec.badge.toUpperCase()}</div>}

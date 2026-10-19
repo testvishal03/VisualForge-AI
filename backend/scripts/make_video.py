@@ -30,6 +30,7 @@ def main(argv=None):
     parser.add_argument('--music', action='store_true', help='Add the quiet background music bed')
     parser.add_argument('--no-intro', action='store_true')
     parser.add_argument('--no-outro', action='store_true')
+    parser.add_argument('--end-screen', action='store_true', help='Add a 20 s end screen for YouTube end cards')
     parser.add_argument('--quality', choices=['draft', 'final'], default='draft', help='draft is 720p; final is 1080p')
     parser.add_argument('--store', type=Path, default=ROOT / 'data/headless', help='Project store kept between runs, so reruns reuse caches')
     args = parser.parse_args(argv)
@@ -53,7 +54,8 @@ def main(argv=None):
     try:
         token = call('/api/config')['token']
         workspace = call('/api/workspaces', {'name': (args.title or args.script.stem)[:100], 'kind': 'single', 'voice': args.voice,
-                                             'music': args.music, 'show_intro': not args.no_intro, 'show_outro': not args.no_outro})
+                                             'music': args.music, 'show_intro': not args.no_intro, 'show_outro': not args.no_outro,
+                                             'end_screen': args.end_screen})
         body = {'mode': 'script', 'text': text, 'profile': args.quality, 'automatic': True, 'approval_required': False,
                 'workspace_id': workspace['id'], **({'title': args.title} if args.title else {})}
         project = call('/api/projects', body)

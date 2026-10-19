@@ -3,6 +3,7 @@ import type {Scene, VideoData} from '../types';
 import {palette} from '../presentation';
 import {EXIT_SECONDS, clamp01, easeOut, isIllustrated, lightVideo} from '../transitions';
 import {fitLabel} from '../labels';
+import {BrandMark} from './Branding';
 
 type Look = {base:string;ink:string;muted:string;accent:string;panel:string;line:string};
 
@@ -52,7 +53,11 @@ export function IntroScene({data}:{data:VideoData}) {
   const topics = agendaOf(data), agenda = topics.length > 1;
   return <AbsoluteFill style={{background:colors.base, fontFamily:font, color:colors.ink}}>
     <div style={{position:'absolute', inset:0, padding:'0 150px', display:'flex', flexDirection:'column', justifyContent:'center', opacity:1 - exit, transform:`translateY(${-exit*18}px)`}}>
-      <div style={{fontSize:22, letterSpacing:6, fontWeight:700, color:colors.accent, opacity:title}}>{data.style?.brand ?? 'VISUALFORGE / LEARN'}</div>
+      {/* Channel sting: the logo (or brand monogram) pops in beside the channel label. */}
+      <div style={{display:'flex', alignItems:'center', gap:22}}>
+        <BrandMark data={data} size={86} t={t} accent={colors.accent} ink={colors.ink}/>
+        <div style={{fontSize:24, letterSpacing:6, fontWeight:800, color:colors.accent, opacity:title}}>{data.style?.brand ?? 'VISUALFORGE / LEARN'}</div>
+      </div>
       <div style={{fontSize:fit.fontSize, lineHeight:1.08, fontWeight:750, letterSpacing:-2, marginTop:22, opacity:title, transform:`translateY(${(1-title)*30}px)`}}>
         {fit.lines.map((line, i) => <div key={i}>{line}</div>)}
       </div>
