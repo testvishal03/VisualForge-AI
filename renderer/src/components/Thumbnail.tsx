@@ -7,6 +7,7 @@ import {Glyph} from './IllustratedStory';
 import {Icon} from './VisualScene';
 import {CanvasArt, GRID_BACKGROUND, StageBackground} from './CanvasScene';
 import {COLORS} from '../canvas';
+import {bookendFrames} from '../timeline';
 
 const font = "'Segoe UI', Selawik, Arial, sans-serif";
 const coral = '#e7805e';
@@ -28,7 +29,7 @@ export function keyConcepts(scenes:Scene[], limit = 3) {
 }
 
 function minutes(data:VideoData) {
-  const seconds = data.scenes.reduce((sum, s) => sum + s.duration + .5, 0) + (data.style?.showIntro ? 3 : 0) + (data.style?.showOutro ? 5 : 0) + (data.style?.endScreen ? 20 : 0);
+  const seconds = data.scenes.reduce((sum, s) => sum + s.duration + .5, 0) + (bookendFrames(data.style, 'intro', 30) + bookendFrames(data.style, 'outro', 30))/30 + (data.style?.endScreen ? 20 : 0);
   return seconds < 60 ? `${Math.max(1, Math.round(seconds))} SEC` : `${Math.round(seconds/60)} MIN`;
 }
 

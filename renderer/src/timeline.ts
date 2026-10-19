@@ -14,6 +14,17 @@ import {validateCanvas} from './canvas.ts';
 /** Length of the end screen YouTube end-screen elements are placed on (YouTube allows 5-20 s). */
 export const END_SCREEN_SECONDS = 20;
 
+/** Narrated bookends: the voice starts 9 frames (0.3 s) in; a breath follows the last word. Mirrors backend/services/bookends.py. */
+export const BOOKEND_LEAD_FRAMES = 9, INTRO_TAIL_SECONDS = .6, OUTRO_TAIL_SECONDS = 1;
+
+/** Frames of the intro or outro: the spoken length when narrated (at least the silent card's 3 s / 5 s). */
+export function bookendFrames(style: VideoData['style'], which: 'intro'|'outro', fps: number) {
+  if (!(which === 'intro' ? style?.showIntro : style?.showOutro)) return 0;
+  const least = Math.ceil((which === 'intro' ? 3 : 5)*fps), voice = style?.[which];
+  if (!voice) return least;
+  return Math.max(least, Math.ceil((BOOKEND_LEAD_FRAMES/30 + voice.duration + (which === 'intro' ? INTRO_TAIL_SECONDS : OUTRO_TAIL_SECONDS))*fps));
+}
+
 export const FPS = 30;
 export const SCENE_END_PADDING_SECONDS = 0.5;
 
@@ -39,6 +50,13 @@ export function validateVideoData(value: unknown): asserts value is VideoData {
   if(data.style?.nextTopic!==undefined&&!text(data.style.nextTopic,160))throw new Error('Invalid next topic.');
   if(data.style?.agenda!==undefined&&(!Array.isArray(data.style.agenda)||data.style.agenda.length>100||data.style.agenda.some(t=>!text(t,160))))throw new Error('Invalid lesson agenda.');
   for(const flag of [data.style?.showIntro,data.style?.showOutro,data.style?.topicMap,data.style?.endScreen])if(flag!==undefined&&typeof flag!=='boolean')throw new Error('Invalid bookend flag.');
+  for(const which of ['intro','outro'] as const){
+    const voice=data.style?.[which];
+    if(voice!==undefined&&(!voice||!text(voice.text,600)||typeof voice.audio!=='string'||!/^audio\/[a-f0-9]+\/scene-\d+\.wav$/.test(voice.audio)
+      ||!Number.isFinite(voice.duration)||voice.duration<=0||voice.duration>60||!Array.isArray(voice.beats)||!voice.beats.length
+      ||voice.title!==undefined&&!text(voice.title,120)))throw new Error(`Invalid ${which} narration.`);
+    voice?.beats.forEach((beat,i)=>validateBeatWords(beat,`${which} beat ${i+1}`));
+  }
   if(data.style?.logo!==undefined&&(typeof data.style.logo!=='string'||data.style.logo.length>400000||!/^data:image\/(png|jpeg|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(data.style.logo)))throw new Error('Invalid channel logo.');
   const ids = new Set<number>();
   data.scenes.forEach((scene, index) => {
@@ -298,8 +316,8 @@ export function buildTimeline(videoData: VideoData, fps: number) {
   validateVideoData(videoData);
   if (!Number.isFinite(fps) || fps <= 0)
     throw new Error("FPS must be positive.");
-  const introFrames=videoData.style?.showIntro?Math.ceil(3*fps):0;
-  const outroFrames=videoData.style?.showOutro?Math.ceil(5*fps):0;
+  const introFrames=bookendFrames(videoData.style,'intro',fps);
+  const outroFrames=bookendFrames(videoData.style,'outro',fps);
   let durationInFrames = introFrames;
   const scenes = videoData.scenes.map((scene: Scene) => {
     const frames = sceneFrames(scene, fps);
@@ -322,5 +340,8 @@ export function buildTimeline(videoData: VideoData, fps: number) {
   // The end screen follows the outro, so YouTube's end-screen elements sit on the last 20 seconds.
   const endFrames=videoData.style?.endScreen?Math.ceil(END_SCREEN_SECONDS*fps):0;
   const endFrom=outroFrom+outroFrames;
-  return { scenes, durationInFrames:endFrom+endFrames, introFrames, outroFrames, outroFrom, endFrames, endFrom };
+  // Where each recorded bookend voice starts, in seconds (the render validator checks them too).
+  const voices=[...(introFrames&&videoData.style?.intro?[{label:'intro',audio:videoData.style.intro.audio,at:BOOKEND_LEAD_FRAMES/30}]:[]),
+    ...(outroFrames&&videoData.style?.outro?[{label:'outro',audio:videoData.style.outro.audio,at:(outroFrom+BOOKEND_LEAD_FRAMES*fps/30)/fps}]:[])];
+  return { scenes, durationInFrames:endFrom+endFrames, introFrames, outroFrames, outroFrom, endFrames, endFrom, voices };
 }

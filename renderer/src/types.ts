@@ -81,6 +81,9 @@ export type Beat = {
   words?: WordTiming[];
 };
 
+/** A recorded bookend line: its text, WAV (relative to public/), length and measured sentence beats. */
+export type Bookend = {text: string; audio: string; duration: number; beats: Beat[]; title?: string};
+
 export type VideoData = {
   title: string;
   previewTotal?: number;
@@ -97,6 +100,9 @@ export type VideoData = {
     voice?: string;
     /** Next lesson in a series playlist, shown on the outro. */
     nextTopic?: string;
+    /** Spoken channel welcome (intro) and sign-off (outro), with measured words. */
+    intro?: Bookend;
+    outro?: Bookend;
     /** A 20-second end screen after the outro, with zones for YouTube end-screen elements. */
     endScreen?: boolean;
     /** Channel logo as a PNG, JPEG or SVG data URI; without it the brand monogram is drawn. */

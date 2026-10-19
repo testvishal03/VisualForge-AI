@@ -1,5 +1,8 @@
 import {AbsoluteFill, useCurrentFrame, useVideoConfig} from 'remotion';
-import type {Scene, VideoData} from '../types';
+import type {Bookend, Scene, VideoData} from '../types';
+import {BOOKEND_LEAD_FRAMES} from '../timeline';
+import {Caption} from './Caption';
+import {ConceptIcon} from './ConceptIcon';
 import {palette} from '../presentation';
 import {EXIT_SECONDS, clamp01, easeOut, isIllustrated, lightVideo} from '../transitions';
 import {fitLabel} from '../labels';
@@ -43,36 +46,105 @@ function TopicList({titles, t, start, step, colors, mark}:{titles:string[];t:num
 const agendaOf = (data:VideoData) => (data.style?.agenda?.length ? data.style.agenda : data.scenes.map(s => s.headline))
   .filter(topic => topic.trim().toLowerCase() !== data.title.trim().toLowerCase());
 
-/** Opening title: brand, lesson title, and the topics this video covers. */
+const LEAD = BOOKEND_LEAD_FRAMES/30;
+
+/** Seconds into the bookend at which a spoken word matching `pattern` starts (at or after `after`). */
+function cue(voice:Bookend|undefined, pattern:RegExp, after = 0) {
+  for (const beat of voice?.beats ?? [])
+    for (const word of beat.words ?? [])
+      if (word.start + LEAD >= after && pattern.test(word.text.replace(/[^\w']/g, ''))) return word.start + LEAD;
+  return undefined;
+}
+
+/** Word-by-word captions for a spoken bookend, in the bookend's own colours. */
+function BookendCaption({voice, t, colors}:{voice:Bookend; t:number; colors:Look}) {
+  const scene = {id:0, headline:'', body:'', narration:voice.text, audio:voice.audio, duration:voice.duration, beats:voice.beats} as unknown as Scene;
+  return <Caption scene={scene} t={t - LEAD} highlight={colors.accent}
+    style={{position:'absolute', left:160, right:160, bottom:64, textAlign:'center', fontFamily:font, fontSize:42, lineHeight:1.35, fontWeight:700, color:colors.base}}
+    boxStyle={{background:colors.ink, padding:'8px 20px', borderRadius:14}}/>;
+}
+
+/** Opening title: brand, lesson title, and the topics this video covers. When narrated, it follows the welcome line. */
 export function IntroScene({data}:{data:VideoData}) {
   const frame = useCurrentFrame(), {fps, durationInFrames} = useVideoConfig(), t = frame/fps, total = durationInFrames/fps;
   const colors = look(data.scenes[0], data.style?.theme, lightVideo(data.scenes));
+  const voice = data.style?.intro;
   const exit = easeOut((t - (total - EXIT_SECONDS))/EXIT_SECONDS);
-  const title = easeOut(t/.55), rule = easeOut((t - .25)/.6);
-  const fit = fitLabel(data.title, 1500, 84, 52);
+  // Narrated: the logo greets with "Welcome to ...", and the title arrives when "Today" is said.
+  const at = voice ? (cue(voice, /^today/i) ?? .8) : 0;
+  const title = easeOut((t - at)/.55), rule = easeOut((t - at - .25)/.6);
+  const fit = fitLabel(voice?.title || data.title, 1500, 84, 52);
   const topics = agendaOf(data), agenda = topics.length > 1;
   return <AbsoluteFill style={{background:colors.base, fontFamily:font, color:colors.ink}}>
     <div style={{position:'absolute', inset:0, padding:'0 150px', display:'flex', flexDirection:'column', justifyContent:'center', opacity:1 - exit, transform:`translateY(${-exit*18}px)`}}>
       {/* Channel sting: the logo (or brand monogram) pops in beside the channel label. */}
       <div style={{display:'flex', alignItems:'center', gap:22}}>
-        <BrandMark data={data} size={86} t={t} accent={colors.accent} ink={colors.ink}/>
-        <div style={{fontSize:24, letterSpacing:6, fontWeight:800, color:colors.accent, opacity:title}}>{data.style?.brand ?? 'VISUALFORGE / LEARN'}</div>
+        <BrandMark data={data} size={voice ? 110 : 86} t={t} accent={colors.accent} ink={colors.ink}/>
+        <div style={{fontSize:24, letterSpacing:6, fontWeight:800, color:colors.accent, opacity:voice ? easeOut((t - .2)/.5) : title}}>{data.style?.brand ?? 'VISUALFORGE / LEARN'}</div>
       </div>
       <div style={{fontSize:fit.fontSize, lineHeight:1.08, fontWeight:750, letterSpacing:-2, marginTop:22, opacity:title, transform:`translateY(${(1-title)*30}px)`}}>
         {fit.lines.map((line, i) => <div key={i}>{line}</div>)}
       </div>
       <div style={{width:`${rule*260}px`, height:6, borderRadius:3, background:colors.accent, margin:'34px 0 40px'}}/>
       {agenda && <>
-        <div style={{fontSize:20, letterSpacing:5, fontWeight:700, color:colors.muted, marginBottom:22, opacity:easeOut((t - .6)/.4)}}>IN THIS VIDEO</div>
-        <TopicList titles={topics} t={t} start={.75} step={.22} colors={colors} mark="number"/>
+        <div style={{fontSize:20, letterSpacing:5, fontWeight:700, color:colors.muted, marginBottom:22, opacity:easeOut((t - at - .6)/.4)}}>IN THIS VIDEO</div>
+        <TopicList titles={topics} t={t} start={at + .75} step={.22} colors={colors} mark="number"/>
       </>}
     </div>
+    {voice && <BookendCaption voice={voice} t={t} colors={colors}/>}
+  </AbsoluteFill>;
+}
+
+/** A call to action that pops in, with a bounce, as its word is spoken. */
+function Action({icon, label, at, t, colors, strong}:{icon:string; label:string; at:number; t:number; colors:Look; strong?:boolean}) {
+  const p = easeOut((t - at)/.35), bounce = 1 + .14*Math.sin(clamp01((t - at)/.5)*Math.PI);
+  const ink = strong ? '#ffffff' : colors.accent;
+  return <div style={{display:'flex', alignItems:'center', gap:14, padding:'16px 32px 16px 24px', borderRadius:44, opacity:p,
+    background:strong ? '#e5312b' : colors.panel, border:`3px solid ${strong ? '#e5312b' : colors.accent}`, transform:`scale(${(.7 + .3*p)*bounce})`,
+    boxShadow:strong ? '0 10px 30px #e5312b55' : 'none'}}>
+    <svg width={48} height={48} viewBox="-24 -24 48 48"><ConceptIcon name={icon} size={42} color={ink} draw={clamp01((t - at)/.6)}/></svg>
+    <span style={{fontSize:38, fontWeight:800, color:strong ? '#ffffff' : colors.ink}}>{label}</span>
+  </div>;
+}
+
+/** Narrated sign-off: the recap, "Up next" when the next lesson is named, then thanks with Like, Share and Subscribe on their words. */
+function VoicedOutro({data, voice}:{data:VideoData; voice:Bookend}) {
+  const frame = useCurrentFrame(), {fps} = useVideoConfig(), t = frame/fps;
+  const colors = look(data.scenes.at(-1), data.style?.theme, lightVideo(data.scenes));
+  const topics = agendaOf(data), next = data.style?.nextTopic;
+  const nextAt = next ? cue(voice, /^next$/i) : undefined, thanksAt = cue(voice, /^thanks$/i) ?? Math.max(1.5, voice.duration*.4);
+  const likeAt = cue(voice, /^like$/i, thanksAt) ?? thanksAt + 1.2, shareAt = cue(voice, /^share$/i, thanksAt) ?? likeAt + .6, subscribeAt = cue(voice, /^subscribe$/i, thanksAt) ?? shareAt + .8;
+  const recapOut = easeOut((t - (nextAt ?? thanksAt) + .2)/.4), nextIn = nextAt === undefined ? 0 : easeOut((t - nextAt)/.45);
+  const nextOut = easeOut((t - thanksAt + .2)/.4), thanks = easeOut((t - thanksAt)/.5);
+  return <AbsoluteFill style={{background:colors.base, fontFamily:font, color:colors.ink}}>
+    {recapOut < 1 && topics.length > 1 && <div style={{position:'absolute', inset:0, padding:'0 150px', display:'flex', flexDirection:'column', justifyContent:'center', opacity:easeOut(t/.4)*(1 - recapOut)}}>
+      <div style={{fontSize:22, letterSpacing:6, fontWeight:700, color:colors.accent, marginBottom:30}}>WHAT YOU LEARNED</div>
+      <TopicList titles={topics} t={t} start={.2} step={.18} colors={colors} mark="check"/>
+    </div>}
+    {next && nextIn > 0 && nextOut < 1 && <div style={{position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', opacity:nextIn*(1 - nextOut)}}>
+      <div style={{padding:'44px 70px', borderRadius:28, background:colors.panel, border:`3px solid ${colors.accent}`, textAlign:'center', transform:`scale(${.9 + .1*nextIn})`}}>
+        <div style={{fontSize:24, letterSpacing:6, fontWeight:800, color:colors.accent}}>UP NEXT</div>
+        <div style={{fontSize:fitLabel(next, 1300, 68, 40).fontSize, fontWeight:800, marginTop:14, maxWidth:1300}}>{next}</div>
+      </div>
+    </div>}
+    {thanks > 0 && <div style={{position:'absolute', inset:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', opacity:thanks, paddingBottom:90}}>
+      <BrandMark data={data} size={120} t={t} start={thanksAt} accent={colors.accent} ink={colors.ink}/>
+      <div style={{fontSize:88, fontWeight:800, color:colors.accent, letterSpacing:-2, marginTop:26, transform:`translateY(${(1 - thanks)*20}px)`}}>Thanks for watching</div>
+      <div style={{fontSize:30, fontWeight:600, marginTop:10, color:colors.muted}}>{data.style?.brand ?? 'VISUALFORGE / LEARN'}</div>
+      <div style={{display:'flex', gap:28, marginTop:48}}>
+        <Action icon="thumbs-up" label="Like" at={likeAt} t={t} colors={colors}/>
+        <Action icon="share-2" label="Share" at={shareAt} t={t} colors={colors}/>
+        <Action icon="bell" label="Subscribe" at={subscribeAt} t={t} colors={colors} strong/>
+      </div>
+    </div>}
+    <BookendCaption voice={voice} t={t} colors={colors}/>
   </AbsoluteFill>;
 }
 
 /** Closing card: a recap of what was covered, then thanks and what comes next. */
 export function OutroScene({data}:{data:VideoData}) {
   const frame = useCurrentFrame(), {fps} = useVideoConfig(), t = frame/fps;
+  if (data.style?.outro) return <VoicedOutro data={data} voice={data.style.outro}/>;
   const colors = look(data.scenes.at(-1), data.style?.theme, lightVideo(data.scenes));
   const enter = easeOut(t/.4);
   // The recap holds for the first half, then yields to the sign-off.

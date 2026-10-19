@@ -414,6 +414,16 @@ Make the explanation concrete and concise. Avoid hype.</textarea
           <label class="check"><input type="checkbox" id="space-intro" /> Intro: title and “In this video” topic list (3 s)</label>
           <label class="check"><input type="checkbox" id="space-outro" /> Outro: “What you learned” recap and sign-off (5 s)</label>
           <label class="check"><input type="checkbox" id="space-music" /> Background music: a quiet generated bed that dips under the narration</label>
+          <label class="check"><input type="checkbox" id="space-narrated" /> Narrated intro and outro: the voice welcomes viewers and names today's topic, then gives the next topic and asks to like, share and subscribe</label>
+          <label for="space-channel-name">Spoken channel name</label>
+          <input id="space-channel-name" maxlength="60" placeholder="VisualForge AI" />
+          <details class="bookend-scripts"><summary>Customise what the intro and outro say</summary>
+            <p class="helper">Leave empty for the defaults. Placeholders: {channel}, {topic}, {episode}, {series}, {next}. A sentence whose placeholder has no value (for example {next} in the last episode) is skipped.</p>
+            <label for="space-intro-script">Intro</label>
+            <textarea id="space-intro-script" rows="2" maxlength="400" placeholder="Welcome to {channel}! Today, we'll learn about {topic}. This is episode {episode} of our {series} series. Let's get started."></textarea>
+            <label for="space-outro-script">Outro</label>
+            <textarea id="space-outro-script" rows="3" maxlength="400" placeholder="And that's it for today. Next time, we'll learn about {next}. Thanks for watching! If this helped, like the video, share it with a friend, and subscribe so you don't miss the next lesson."></textarea>
+          </details>
           <label class="check"><input type="checkbox" id="space-end-screen" /> End screen (20 s) for YouTube end cards: in YouTube Studio, put a video on the left box, a playlist on the right box and Subscribe on the circle</label>
         </fieldset>
         <fieldset class="bookend-options"><legend>Channel logo</legend>

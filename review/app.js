@@ -987,6 +987,10 @@ function spaceDialog(w) {
   $("space-outro").checked = w ? w.show_outro === true : true;
   $("space-music").checked = w ? w.music === true : false;
   $("space-end-screen").checked = w ? w.end_screen === true : false;
+  $("space-narrated").checked = w ? w.narrated_bookends !== false : true;
+  $("space-channel-name").value = w?.channel_name || "";
+  $("space-intro-script").value = w?.intro_script || "";
+  $("space-outro-script").value = w?.outro_script || "";
   showLogo(w?.logo || "");
   $("space-pronunciations").value = Object.entries(w?.pronunciations || {}).map(([word, say]) => `${word} = ${say}`).join("\n");
   $("space-voice-audio").pause();
@@ -1110,6 +1114,10 @@ $("space-form").onsubmit = (e) => {
       music: $("space-music").checked,
       pronunciations: pronunciations(),
       end_screen: $("space-end-screen").checked,
+      narrated_bookends: $("space-narrated").checked,
+      channel_name: $("space-channel-name").value.trim(),
+      intro_script: $("space-intro-script").value.trim(),
+      outro_script: $("space-outro-script").value.trim(),
       logo: spaceLogo,
     };
     const w = await api(

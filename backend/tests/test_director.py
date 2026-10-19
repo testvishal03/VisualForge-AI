@@ -125,10 +125,10 @@ class DirectorTests(unittest.TestCase):
             with patch('backend.services.editor_jobs.python_stage',side_effect=stage),patch('backend.services.editor_jobs.execute',side_effect=execute),patch('backend.services.editor_jobs.node_executable',return_value='node'),patch('backend.services.scene_cache.render_cached',side_effect=cached_render_stub),patch('backend.services.scene_cache.thumbnails'):
                 jobs.start(project['id'],'generate');jobs.thread.join(10)
                 self.assertEqual(jobs.status()['status'],'complete',jobs.status())
-                self.assertEqual(calls,['generate_script.py','plan_visuals.py','generate_audio.py','validate_render.py'])
+                self.assertEqual(calls,['generate_script.py','plan_visuals.py','generate_audio.py','generate_audio.py','validate_render.py'])  # scenes, then the spoken intro and outro
                 saved=store.load(project['id']);self.assertTrue(saved['render']);self.assertTrue(jobs.present(saved)['video_url'])
                 jobs.start(project['id'],'generate');jobs.thread.join(10)
-                self.assertEqual(len(calls),4)
+                self.assertEqual(len(calls),5)
                 self.assertIn('Reused',jobs.status()['message'])
 
 

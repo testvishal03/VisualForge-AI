@@ -18,6 +18,8 @@ NARRATION RULES
 - Separate paragraphs with a blank line. First paragraph introduces the topic; last is a short recap.
 - Write words, not symbols: "for example" not "e.g.", "versus" not "vs.", "10 million" not "10M", no URLs.
 - Do not say "in this video" or "we'll explore".
+- Do not greet viewers, name the channel, or ask them to like, share or subscribe: the app adds a spoken
+  channel welcome before the first paragraph and a sign-off with the next topic after the recap.
 
 VISUAL RULES
 After EVERY paragraph, add a fenced block that designs that scene's 2D animation:

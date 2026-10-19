@@ -120,6 +120,17 @@ class Workspaces:
                 raise ValueError(f'{key} must be true or false')
         if 'end_screen' in w and not isinstance(w['end_screen'], bool):
             raise ValueError('end_screen must be true or false')
+        if 'narrated_bookends' in w and not isinstance(w['narrated_bookends'], bool):
+            raise ValueError('narrated_bookends must be true or false')
+        if w.get('channel_name') is not None:
+            name = w['channel_name']
+            if not isinstance(name, str) or len(name.strip()) > 60 or any(ord(c) < 32 for c in name):
+                raise ValueError('The spoken channel name must be one line of at most 60 characters.')
+            w['channel_name'] = name.strip()
+        from backend.services.bookends import validate_template
+        for which in ('intro', 'outro'):
+            if f'{which}_script' in w:
+                w[f'{which}_script'] = validate_template(w[f'{which}_script'], which)
         if w.get('logo'):
             w['logo'] = logo(w['logo'])
         if 'pronunciations' in w:
@@ -130,7 +141,7 @@ class Workspaces:
         with self.store.lock:
             catalog=self.read()
             w=self.new(body.get('name',''), body.get('kind','single'))
-            for key in ('theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic','pronunciations','end_screen','logo'):
+            for key in ('theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script'):
                 if key in body: w[key]=body[key]
             self.validate(w)
             catalog.append(w)
@@ -164,8 +175,8 @@ class Workspaces:
             elif action=='trash': w['deleted']=True
             elif w['deleted']: raise ValueError('Restore this workspace first')
             elif action=='save':
-                old_style = {key:w.get(key) for key in ('theme','brand','voice','show_intro','show_outro','music','pronunciations','end_screen','logo')}
-                for key in ('name','kind','theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic','pronunciations','end_screen','logo'):
+                old_style = {key:w.get(key) for key in ('theme','brand','voice','show_intro','show_outro','music','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script')}
+                for key in ('name','kind','theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script'):
                     if key in body: w[key]=body[key]
                 self.validate(w)
                 if old_style != {key:w.get(key) for key in old_style}:
@@ -182,7 +193,8 @@ class Workspaces:
             elif action=='duplicate':
                 duplicate=self.new(w['name'][:110]+' (copy)',w['kind'])
                 for key in ('theme','audience','brand','show_intro','show_outro','music','end_screen'): duplicate[key]=w.get(key,False)
-                if w.get('logo'): duplicate['logo']=w['logo']
+                for key in ('logo','channel_name','narrated_bookends','intro_script','outro_script'):
+                    if key in w: duplicate[key]=w[key]
                 duplicate['voice']=w.get('voice',DEFAULT_VOICE)
                 if w.get('pronunciations'): duplicate['pronunciations']=dict(w['pronunciations'])
                 for project_id in w['episodes']:
@@ -217,6 +229,12 @@ class Workspaces:
             # Channel branding: the end screen for YouTube end cards, and the logo for the intro and end screen.
             if w.get('end_screen'):
                 style['endScreen'] = True
+            # Spoken bookends (on unless switched off): their settings are part of the style, so
+            # changing the channel name or a script marks earlier renders out of date.
+            if w.get('narrated_bookends') is not False and (style['showIntro'] or style['showOutro']):
+                from backend.services.bookends import DEFAULT_CHANNEL
+                style['spokenBookends'] = {'channel': w.get('channel_name') or DEFAULT_CHANNEL,
+                                           'intro': w.get('intro_script') or '', 'outro': w.get('outro_script') or ''}
             if w.get('logo'):
                 style['logo'] = w['logo']
             # A series outro can point viewers to the next lesson in the playlist sequence.

@@ -16,7 +16,10 @@ RENDER_CONCURRENCY = max(1, min(4, os.cpu_count() or 2))
 
 def referenced_audio(props: Path):
     data = json.loads(props.read_text(encoding='utf-8'))['videoData']
-    return sorted({scene['audio'] for scene in data.get('scenes', []) if isinstance(scene.get('audio'), str)})
+    style = data.get('style') or {}
+    # Spoken intro and outro lines are narration too.
+    bookends = [style[k]['audio'] for k in ('intro', 'outro') if isinstance(style.get(k), dict) and isinstance(style[k].get('audio'), str)]
+    return sorted({scene['audio'] for scene in data.get('scenes', []) if isinstance(scene.get('audio'), str)} | set(bookends))
 
 
 def prepare_public(root: Path, folder: Path, props: Path) -> Path:

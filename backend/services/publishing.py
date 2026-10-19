@@ -33,18 +33,18 @@ def stamp(seconds):
 
 def sections(parts, style):
     """(start, title) per section from [(title, seconds)], with bookends folded into neighbours."""
-    rows, cursor = [], INTRO_SECONDS if style.get('showIntro') else 0
+    from backend.services.bookends import seconds as bookend_seconds
+    rows, cursor = [], bookend_seconds(style, 'intro')
     for title, seconds in parts:
         rows.append([cursor, title, seconds])
         cursor += seconds
     if rows:
         rows[0][2] += rows[0][0]
         rows[0][0] = 0  # The intro belongs to the first chapter; chapters must start at 0:00.
-        if style.get('showOutro'):
-            rows[-1][2] += OUTRO_SECONDS
+        rows[-1][2] += bookend_seconds(style, 'outro')
         if style.get('endScreen'):
             rows[-1][2] += END_SCREEN_SECONDS
-    return rows, cursor + (OUTRO_SECONDS if style.get('showOutro') else 0) + (END_SCREEN_SECONDS if style.get('endScreen') else 0)
+    return rows, cursor + bookend_seconds(style, 'outro') + (END_SCREEN_SECONDS if style.get('endScreen') else 0)
 
 
 def chapters(rows):

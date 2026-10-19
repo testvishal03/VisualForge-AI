@@ -372,7 +372,10 @@ class EditorJobs:
         if data['scenes'][-1].get('choreography',{}).get('layout')=='outro':data['style']['showOutro']=False
         if action in {'preview','motion','style_preview','story_preview'}:
             data['style']={**data['style'],'showIntro':False,'showOutro':False}
-        props = folder/'story-props.json' if action=='story_preview' else folder/'style-props.json' if action=='style_preview' else folder/f'motion-{uid}-props.json' if action=='motion' else folder/'preview-props.json' if action == 'preview' else folder/('draft-props.json' if profile=='draft' else 'render-props.json')
+        # Spoken channel welcome and sign-off for the bookends this video shows.
+        from backend.services.bookends import narrate
+        narrate(self, project, data, folder, py)
+        props =folder/'story-props.json' if action=='story_preview' else folder/'style-props.json' if action=='style_preview' else folder/f'motion-{uid}-props.json' if action=='motion' else folder/'preview-props.json' if action == 'preview' else folder/('draft-props.json' if profile=='draft' else 'render-props.json')
         if action == 'preview':
             data['previewTotal'] = len(document['scenes'])
         write_json_atomic(props, {'videoData': data})
@@ -529,6 +532,14 @@ class EditorJobs:
         result['accepted'] = accepted(self.store, project)
         result['workspace']=self.workspaces.for_project(project['id'])
         result['review_style']=self.workspaces.style(project['id'])
+        # Recorded bookend voices set the real intro and outro lengths used for seeking in the review.
+        rendered=[p for p in (self.store.folder(project['id'])/n for n in ('render-props.json','draft-props.json')) if p.is_file()]
+        if rendered:
+            try:
+                shown=json.loads(max(rendered,key=lambda p:p.stat().st_mtime).read_text(encoding='utf-8'))['videoData'].get('style',{})
+                result['review_style'].update({k:shown[k] for k in ('intro','outro') if shown.get(k)})
+            except (OSError,ValueError,KeyError):
+                pass
         last=self.store.folder(project['id'])/'last-job.json'
         result['last_job']=json.loads(last.read_text(encoding='utf-8')) if last.exists() else {'status':'idle'}
         if self.busy() and self.state.get('project')==project['id']:
@@ -595,7 +606,11 @@ class EditorJobs:
         plans=result['visual_plan']['scenes']
         intro=(plans[0].get('choreography') or {}).get('layout')=='intro'
         outro=(plans[-1].get('choreography') or {}).get('layout')=='outro'
-        bookends=(3 if style.get('showIntro') and not intro else 0)+(5 if style.get('showOutro') and not outro else 0)+(20 if style.get('endScreen') else 0)
+        from backend.services.bookends import estimated_seconds, texts as bookend_texts
+        shown={**style,'showIntro':bool(style.get('showIntro') and not intro),'showOutro':bool(style.get('showOutro') and not outro)}
+        find=getattr(self.workspaces,'for_project',None)
+        spoken=bookend_texts(find(project['id']) if find else None,project,(project['document'] or {}).get('title'),shown)
+        bookends=round(estimated_seconds(shown,spoken),1)+(20 if style.get('endScreen') else 0)
         result['duration']['bookend_seconds']=bookends
         for field in ('estimated_seconds','measured_seconds'):
             if result['duration'][field] is not None:result['duration'][field]+=bookends

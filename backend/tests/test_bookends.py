@@ -1,0 +1,89 @@
+import json
+import subprocess
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+
+from backend.services import bookends
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class BookendTextTests(unittest.TestCase):
+    series = {'kind': 'series', 'name': 'Machine Learning Playlist', 'episodes': ['p1', 'p2'], 'channel_name': 'VisualForge AI'}
+    style = {'showIntro': True, 'showOutro': True, 'nextTopic': 'AI vs ML vs Deep Learning'}
+
+    def test_intro_welcomes_and_names_topic_and_episode(self):
+        lines = bookends.texts(self.series, {'id': 'p2'}, 'What Is Machine Learning? Explained Visually for Beginners', self.style)
+        self.assertEqual(lines['intro'], "Welcome to VisualForge AI! Today's question: What Is Machine Learning? "
+                                         "This is episode 2 of our Machine Learning series. Let's get started.")
+        self.assertIn('Next time, we\'ll learn about AI vs ML vs Deep Learning.', lines['outro'])
+        for ask in ('Thanks for watching', 'like the video', 'share it', 'subscribe'):
+            self.assertIn(ask, lines['outro'])
+
+    def test_defaults_without_series_or_next_topic(self):
+        lines = bookends.texts(None, {'id': 'x'}, 'Linear Regression: A Visual Guide', {'showIntro': True, 'showOutro': True})
+        self.assertEqual(lines['intro'], "Welcome to VisualForge AI! Today, we'll learn about Linear Regression. Let's get started.")
+        self.assertNotIn('Next time', lines['outro'])
+
+    def test_switched_off_or_hidden_bookends_are_silent(self):
+        self.assertEqual(bookends.texts({**self.series, 'narrated_bookends': False}, {'id': 'p1'}, 'Topic', self.style), {})
+        self.assertEqual(set(bookends.texts(self.series, {'id': 'p1'}, 'Topic', {'showIntro': True})), {'intro'})
+
+    def test_custom_scripts_skip_sentences_without_values(self):
+        workspace = {'outro_script': 'Bye from {channel}. Next: {next}. See you!'}
+        lines = bookends.texts(workspace, {'id': 'x'}, 'Topic', {'showOutro': True})
+        self.assertEqual(lines['outro'], 'Bye from VisualForge AI. See you!')
+        with self.assertRaisesRegex(ValueError, 'placeholder'):
+            bookends.validate_template('Hello {name}', 'intro')
+
+    def test_topic_prefers_seo_title_then_playlist_topic(self):
+        seo = {'id': 'p1', 'source': {'seo': {'titles': ['What Is Machine Learning? Explained Visually']}}}
+        self.assertEqual(bookends.display_title(self.series, seo, 'This playlist teaches ML'), 'What Is Machine Learning? Explained Visually')
+        listed = {**self.series, 'topics': ['What is Machine Learning?', 'AI vs ML']}
+        self.assertEqual(bookends.display_title(listed, {'id': 'p2'}, 'First sentence'), 'AI vs ML')
+        self.assertEqual(bookends.display_title(None, {'id': 'x'}, 'Plain title'), 'Plain title')
+        self.assertIn("Today's question: What Is Machine Learning?", bookends.texts(self.series, seo, 'This playlist teaches ML', self.style)['intro'])
+
+    def test_spoken_topic(self):
+        self.assertEqual(bookends.spoken_topic('Decision Trees (Visual Guide) - Part 1'), 'Decision Trees')
+        self.assertEqual(bookends.spoken_topic('K-Means Clustering Explained in 5 Minutes'), 'K-Means Clustering')
+
+
+class BookendTimingTests(unittest.TestCase):
+    def test_lengths_match_the_renderer_timeline(self):
+        scene = {'id': 1, 'headline': 'A', 'body': 'B', 'narration': 'Hello there.', 'audio': 'audio/ab/scene-1.wav', 'duration': 2}
+        beat = [{'text': 'Hello.', 'start': 0, 'end': 1}]
+        for intro, outro in ((1.2, 2.5), (6.713, 11.0427), (7.05, 9.9667)):
+            style = {'theme': 'ocean', 'brand': 'B', 'showIntro': True, 'showOutro': True,
+                     'intro': {'text': 'Hello.', 'audio': 'audio/ab/scene-1.wav', 'duration': intro, 'beats': beat},
+                     'outro': {'text': 'Hello.', 'audio': 'audio/cd/scene-1.wav', 'duration': outro, 'beats': beat}}
+            with tempfile.TemporaryDirectory() as folder:
+                props = Path(folder)/'props.json'
+                props.write_text(json.dumps({'videoData': {'title': 'T', 'style': style, 'scenes': [scene]}}), encoding='utf-8')
+                timeline = json.loads(subprocess.check_output(['node', '--experimental-strip-types', 'scripts/timeline.ts', str(props)],
+                                                              cwd=ROOT/'renderer', stderr=subprocess.DEVNULL))
+            self.assertEqual(timeline['introFrames'], bookends.frames(style, 'intro'))
+            self.assertEqual(timeline['outroFrames'], bookends.frames(style, 'outro'))
+            self.assertEqual([v['at'] for v in timeline['voices']], [at for at, _ in bookends.voices(style, timeline)])
+        self.assertEqual(bookends.frames({'showIntro': True}, 'intro'), 90)
+        self.assertEqual(bookends.frames({'showOutro': False}, 'outro'), 0)
+
+    def test_pcm_track_has_exact_length_with_voice_after_lead(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            wav = root/'renderer/public/audio/ab/scene-1.wav'
+            wav.parent.mkdir(parents=True)
+            with wave.open(str(wav), 'wb') as writer:
+                writer.setparams((1, 2, 24000, 0, 'NONE', 'not compressed'))
+                writer.writeframes(b'\x01\x00' * 24000)
+            style = {'showIntro': True, 'intro': {'audio': 'audio/ab/scene-1.wav', 'duration': 1.0}}
+            data = bookends.pcm(root, style, 'intro')
+        self.assertEqual(len(data) // 2, bookends.frames(style, 'intro') * 800)
+        self.assertEqual(data[:7200 * 2], b'\0\0' * 7200)
+        self.assertEqual(data[7200 * 2:7202 * 2], b'\x01\x00' * 2)
+
+
+if __name__ == '__main__':
+    unittest.main()
