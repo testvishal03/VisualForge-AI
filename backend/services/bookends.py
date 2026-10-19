@@ -1,0 +1,191 @@
+"""Narrated intro and outro: what the voice says, how long the bookends last, and where their audio sits.
+
+The intro welcomes viewers to the channel and names today's topic; the outro points to the next
+lesson and asks for a like, share and subscribe. Both are spoken by the episode's voice (with its
+pronunciation dictionary) and timed by measured words, so the visuals react to what is said.
+Bookend lengths here must match renderer/src/timeline.ts exactly.
+"""
+import json
+import math
+import re
+
+FPS = 30
+LEAD_FRAMES = 9  # the voice starts 0.3 s in, as the logo pops
+INTRO_TAIL, OUTRO_TAIL = .6, 1.0  # a breath after the last word before the next part starts
+MIN_SECONDS = {'intro': 3, 'outro': 5}
+FLAG = {'intro': 'showIntro', 'outro': 'showOutro'}
+DEFAULT_CHANNEL = 'VisualForge AI'
+TEMPLATE_LIMIT = 400
+PLACEHOLDERS = ('channel', 'topic', 'episode', 'series', 'next')
+
+
+def frames(style, which, fps=FPS):
+    """Frames of the intro or outro: the spoken length when narrated, else the silent card's length."""
+    if not (style or {}).get(FLAG[which]):
+        return 0
+    least = math.ceil(MIN_SECONDS[which] * fps)
+    voice = style.get(which)
+    if not voice:
+        return least
+    tail = INTRO_TAIL if which == 'intro' else OUTRO_TAIL
+    return max(least, math.ceil((LEAD_FRAMES / FPS + voice['duration'] + tail) * fps))
+
+
+def seconds(style, which):
+    return frames(style, which) / FPS
+
+
+def estimated_seconds(style, texts):
+    """Bookend seconds before the voice is recorded, from the words (about 2.6 words a second)."""
+    total = 0.0
+    for which in ('intro', 'outro'):
+        if style.get(FLAG[which]):
+            text = texts.get(which)
+            spoken = len(text.split()) / 2.6 if text else 0
+            total += max(MIN_SECONDS[which], LEAD_FRAMES / FPS + spoken + (INTRO_TAIL if which == 'intro' else OUTRO_TAIL)) if text else MIN_SECONDS[which]
+    return total
+
+
+def spoken_topic(title):
+    """A title as it is said aloud: "What Is Machine Learning? Explained Visually" -> "What Is Machine Learning?"."""
+    text = re.sub(r'\s*[\(\[][^)\]]*[\)\]]', '', title or '').strip()
+    if '?' in text:
+        return text[:text.index('?') + 1].strip()
+    text = re.split(r'\s*(?::|\||\s[-–—]\s)\s*', text)[0]
+    text = re.sub(r'\s+(?:explained(?: visually| simply)?|for (?:absolute )?beginners|in \d+ minutes|a visual guide|step by step)\b.*$', '', text, flags=re.I)
+    return text.strip(' .') or (title or '').strip()
+
+
+def series_name(name):
+    base = re.sub(r'\s+(?:series|playlist|course)$', '', (name or '').strip(), flags=re.I)
+    return base or name
+
+
+def fill(template, values):
+    """A spoken template with {placeholders}; a sentence whose placeholder has no value is left out."""
+    sentences = re.split(r'(?<=[.!?])\s+', template.strip())
+    kept = []
+    for sentence in sentences:
+        names = re.findall(r'\{(\w+)\}', sentence)
+        if any(not values.get(name) for name in names):
+            continue
+        kept.append(re.sub(r'\{(\w+)\}', lambda m: str(values[m[1]]), sentence))
+    return ' '.join(kept).strip()
+
+
+def intro_line(values):
+    topic = values['topic']
+    text = f"Welcome to {values['channel']}!"
+    text += f" Today's question: {topic}" if topic.endswith('?') else f" Today, we'll learn about {topic}."
+    if values.get('episode') and values.get('series'):
+        text += f" This is episode {values['episode']} of our {values['series']} series."
+    return text + " Let's get started."
+
+
+def outro_line(values):
+    text = "And that's it for today."
+    nxt = values.get('next')
+    if nxt:
+        text += f" Next time: {nxt}" if nxt.endswith('?') else f" Next time, we'll learn about {nxt}."
+        ask = "subscribe so you don't miss the next lesson."
+    else:
+        ask = "subscribe for more lessons like this."
+    return text + f" Thanks for watching! If this helped, like the video, share it with a friend, and {ask}"
+
+
+def display_title(workspace, project, title):
+    """The episode's title as a viewer knows it: the recommended YouTube title, else this episode's
+    playlist topic, else the video title (which, for pasted scripts, may only be the first sentence)."""
+    seo_titles = ((project.get('source') or {}).get('seo') or {}).get('titles') or []
+    if seo_titles:
+        return seo_titles[0]
+    workspace = workspace or {}
+    episodes, topics = workspace.get('episodes') or [], workspace.get('topics') or []
+    if workspace.get('kind') == 'series' and project.get('id') in episodes and episodes.index(project['id']) < len(topics):
+        return topics[episodes.index(project['id'])]
+    return title or project.get('topic') or ''
+
+
+def texts(workspace, project, title, style):
+    """{'intro': text, 'outro': text} for the bookends this video shows, or {} when narration is off."""
+    workspace = workspace or {}
+    if workspace.get('narrated_bookends') is False:
+        return {}
+    values = {'channel': (workspace.get('channel_name') or DEFAULT_CHANNEL).strip(),
+              'topic': None, 'next': None, 'episode': None, 'series': None}
+    if style.get('nextTopic'):
+        values['next'] = spoken_topic(style['nextTopic'])
+    if workspace.get('kind') == 'series' and project.get('id') in workspace.get('episodes', []):
+        values['episode'] = workspace['episodes'].index(project['id']) + 1
+        values['series'] = series_name(workspace.get('name'))
+    values['topic'] = spoken_topic(display_title(workspace, project, title))
+    result = {}
+    for which, default in (('intro', intro_line), ('outro', outro_line)):
+        if style.get(FLAG[which]) and values['topic']:
+            custom = workspace.get(f'{which}_script')
+            text = fill(custom, values) if custom else default(values)
+            if text:
+                result[which] = text
+    return result
+
+
+def validate_template(value, which):
+    if value in (None, ''):
+        return ''
+    if not isinstance(value, str) or len(value) > TEMPLATE_LIMIT or any(ord(c) < 32 and c not in '\n\r' for c in value):
+        raise ValueError(f'The {which} script must be at most {TEMPLATE_LIMIT} characters.')
+    unknown = set(re.findall(r'\{(\w+)\}', value)) - set(PLACEHOLDERS)
+    if unknown:
+        raise ValueError(f'Unknown placeholder {{{sorted(unknown)[0]}}} in the {which} script; use ' + ', '.join('{' + p + '}' for p in PLACEHOLDERS))
+    return re.sub(r'\s+', ' ', value).strip()
+
+
+def narrate(jobs, project, data, folder, py):
+    """Record the bookend voices (cached like scene narration) and attach them to the video's style."""
+    style = data['style']
+    find = getattr(jobs.workspaces, 'for_project', None)
+    workspace = find(project['id']) if find else None
+    lines = texts(workspace, project, data.get('title'), style)
+    if not lines:
+        return
+    order = [which for which in ('intro', 'outro') if which in lines]
+    source, output = folder/'bookend-source.json', folder/'bookend-speech.json'
+    from backend.services.script_generator import write_json_atomic
+    write_json_atomic(source, {'title': data.get('title') or 'Bookends', 'scenes': [
+        {'id': i, 'headline': which.title(), 'body': '', 'narration': lines[which]} for i, which in enumerate(order, 1)]})
+    lexicon = folder/'pronunciations.json'
+    write_json_atomic(lexicon, jobs.lexicon(project['id']))
+    py('audio', 'generate_audio.py', ['--input', source, '--output', output, '--incremental', '--directed',
+                                      '--voice', jobs.voice(project['id']), '--lexicon', lexicon])
+    spoken = json.loads(output.read_text(encoding='utf-8'))['scenes']
+    for which, scene in zip(order, spoken):
+        style[which] = {'text': scene['narration'], 'audio': scene['audio'], 'duration': scene['duration'], 'beats': scene['beats']}
+    if 'intro' in style:
+        # The intro shows the same title the voice announces.
+        style['intro']['title'] = display_title(workspace, project, data.get('title'))[:120]
+
+
+def pcm(root, style, which, rate=24000):
+    """A bookend's whole 16-bit mono track (lead, voice, then silence) at exactly its frame length."""
+    import wave
+    total = frames(style, which) * rate // FPS
+    voice = style.get(which)
+    if not voice:
+        return b'\0\0' * total
+    with wave.open(str(root/'renderer/public'/voice['audio']), 'rb') as source:
+        if (source.getnchannels(), source.getsampwidth(), source.getframerate()) != (1, 2, rate):
+            raise ValueError('Expected 24 kHz mono narration.')
+        samples = source.readframes(source.getnframes())
+    lead = b'\0\0' * (LEAD_FRAMES * rate // FPS)
+    body = (lead + samples)[:total * 2]
+    return body + b'\0\0' * (total - len(body) // 2)
+
+
+def voices(style, timeline):
+    """(start seconds, audio path) of each recorded bookend voice in the finished video."""
+    placed = []
+    if style.get('intro') and timeline.get('introFrames'):
+        placed.append((LEAD_FRAMES / FPS, style['intro']['audio']))
+    if style.get('outro') and timeline.get('outroFrames'):
+        placed.append(((timeline['outroFrom'] + LEAD_FRAMES) / FPS, style['outro']['audio']))
+    return placed

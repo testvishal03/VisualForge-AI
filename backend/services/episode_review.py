@@ -26,12 +26,13 @@ def locate(jobs,project,uid):
 
 def review(result):
     chapters=result.get('chapter_details') or [result]
+    from backend.services.bookends import seconds as bookend_seconds
     rows=[];offset=0;previous=None;run=0
     for chapter in chapters:
         doc=chapter.get('document') or {};plans=(chapter.get('visual_plan') or {}).get('scenes',[])
         style=chapter.get('review_style',{});first=(plans[0].get('choreography') or {}).get('layout') if plans else None
         last=(plans[-1].get('choreography') or {}).get('layout') if plans else None
-        if style.get('showIntro') and first!='intro':offset+=3
+        if first!='intro':offset+=bookend_seconds(style,'intro')
         recent_forms=[]
         for i,s in enumerate(doc.get('scenes',[])):
             plan=plans[i] if i<len(plans) else {};choreo=plan.get('choreography');audio=chapter.get('audio',{}).get(s['uid'])
@@ -53,7 +54,7 @@ def review(result):
             shots=[{**shot,'override':s['visual'].get('shotOverrides',{}).get(str(shot['sentence']),'auto')} for shot in planned_shots(s)]
             rows.append({'uid':s['uid'],'title':s['headline'],'narration':s['narration'],'form':form,'start':round(offset,3),'seconds':frames/30,'measured':bool(audio),'thumbnail':chapter.get('preview_urls',{}).get(s['uid']),'clip':chapter.get('motion_urls',{}).get(s['uid']),'warnings':list(dict.fromkeys(warnings)),'carry':plan.get('carry'),'shots':shots,'actions':(actions or {}).get('beats',[])})
             offset+=frames/30
-        if style.get('showOutro') and last!='outro':offset+=5
+        if last!='outro':offset+=bookend_seconds(style,'outro')
     # Seeking is exposed only when every start can be derived from measured audio.
     return {'scenes':rows,'measured':bool(rows) and all(s['measured'] for s in rows),'warnings':sum(len(s['warnings']) for s in rows),'notice':'Editorial checks are review aids, not factual or aesthetic guarantees.'}
 

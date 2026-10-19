@@ -37,10 +37,12 @@ def assemble_audio(root, data, timeline, output):
         def silence(samples):
             while samples>0:
                 size=min(samples,rate*10);dest.write(np.zeros(size,dtype='float32'));samples-=size
-        for row in timeline['scenes']:
-            start=round(row['from']/30*rate)
+        from backend.services.bookends import voices
+        placed=[(row['from']/30,row['scene']['audio']) for row in timeline['scenes']]+voices(data.get('style',{}),timeline)
+        for at,audio in sorted(placed):
+            start=round(at*rate)
             silence(start-cursor);cursor=start
-            with sf.SoundFile(root/'renderer/public'/row['scene']['audio']) as source:
+            with sf.SoundFile(root/'renderer/public'/audio) as source:
                 if source.samplerate!=rate or source.channels!=1:raise ValueError('Narration must use matching mono sample rates')
                 for block in source.blocks(blocksize=rate*10,dtype='float32'):
                     dest.write(block);cursor+=len(block)
@@ -134,7 +136,8 @@ def render_cached(jobs, project, data, props, pending, profile, render):
 
 
 def thumbnails(jobs,project,data,final,profile):
-    folder=jobs.store.folder(project['id']);offset=90 if data.get('style',{}).get('showIntro') else 0
+    from backend.services.bookends import frames as bookend_frames
+    folder=jobs.store.folder(project['id']);offset=bookend_frames(data.get('style',{}),'intro')
     by_id={i+1:s['uid'] for i,s in enumerate(project['document']['scenes'])}
     for scene in data['scenes']:
         uid=by_id[scene['id']];key=jobs.output_key(project,uid,'draft')

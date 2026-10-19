@@ -75,7 +75,24 @@ def validate(video: Path, metadata: Path | None = None, profile='final') -> dict
                         "sourceCorrelation": correlation, "paddingRms": gap_rms,
                         "codecOffsetSeconds": (aligned - start) / rate,
                         "sourcePeak": float(np.max(np.abs(source)))})
-    return {"profile":profile, "width":picture['width'], "height":picture['height'], "fps": timeline["fps"], "frames": timeline["durationInFrames"],
+    # Spoken intro and outro: present, intact and on time, like scene narration.
+    bookends = []
+    for voice in timeline.get("voices", []):
+        source, source_rate = sf.read(RENDERER / "public" / voice["audio"], dtype="float32")
+        assert source_rate == rate and source.ndim == 1, "Expected matching mono WAVs"
+        start = round(voice["at"] * rate)
+        low, high = max(0, start - round(0.15 * rate)), min(len(decoded) - len(source), start + round(0.15 * rate))
+        window = decoded[low:high + len(source)]
+        fft_size = 1 << (len(window) + len(source) - 1).bit_length()
+        cross = np.fft.irfft(np.fft.rfft(window, fft_size) * np.fft.rfft(source[::-1], fft_size), fft_size)
+        aligned = low + int(np.argmax(cross[len(source) - 1:high - low + len(source)]))
+        actual = decoded[aligned:aligned + len(source)]
+        assert len(actual) == len(source), f"The {voice['label']} narration is truncated"
+        correlation = float(np.corrcoef(source, actual)[0, 1])
+        assert correlation > 0.98, f"The {voice['label']} narration does not match its source: correlation={correlation}"
+        assert abs(aligned - start) / rate < 1 / timeline['fps'], f"The {voice['label']} narration starts more than one frame late"
+        bookends.append({"label": voice["label"], "wav": voice["audio"], "sourceCorrelation": correlation, "codecOffsetSeconds": (aligned - start) / rate})
+    return {"profile":profile, "bookends": bookends, "width":picture['width'], "height":picture['height'], "fps": timeline["fps"], "frames": timeline["durationInFrames"],
             "videoDuration": float(picture["duration"]), "containerDuration": float(probe["format"]["duration"]),
             "videoCodec": picture["codec_name"], "audioCodec": speech["codec_name"],
             "audioSampleRate": speech["sample_rate"], "scenes": results, "fullDecode": "passed"}

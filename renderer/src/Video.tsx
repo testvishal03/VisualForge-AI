@@ -3,7 +3,7 @@ import {TextScene} from './components/TextScene';
 import {SceneAudio} from './components/SceneAudio';
 import {MotionScene} from './components/MotionScene';
 import {TRANSITION_SECONDS} from './motion';
-import {buildTimeline} from './timeline';
+import {BOOKEND_LEAD_FRAMES, buildTimeline} from './timeline';
 import {palette} from './presentation';
 import type {Scene, VideoProps} from './types';
 import {TopicGuide} from './components/TopicGuide';
@@ -35,6 +35,7 @@ export const Video = ({videoData}: VideoProps) => {
       {showIntro && (
         <Sequence key="intro" from={0} durationInFrames={timeline.introFrames}>
           <IntroScene data={videoData}/>
+          {videoData.style?.intro && <Sequence from={Math.round(BOOKEND_LEAD_FRAMES*fps/30)} layout="none"><SceneAudio src={videoData.style.intro.audio}/></Sequence>}
         </Sequence>
       )}
       {timeline.scenes.map(({scene, from, durationInFrames}, index) => (
@@ -48,6 +49,7 @@ export const Video = ({videoData}: VideoProps) => {
       {showOutro && (
         <Sequence key="outro" from={outroFrom} durationInFrames={timeline.outroFrames}>
           <OutroScene data={videoData}/>
+          {videoData.style?.outro && <Sequence from={Math.round(BOOKEND_LEAD_FRAMES*fps/30)} layout="none"><SceneAudio src={videoData.style.outro.audio}/></Sequence>}
         </Sequence>
       )}
       {timeline.endFrames > 0 && (

@@ -161,6 +161,7 @@ def join(manifest_path):
     chapters = [Path(p) for p in request['chapters']]
     scenes, entries = [], []
     opening=closing=ending=False
+    opening_style=closing_style={}
     for index,chapter in enumerate(chapters):
         props = json.loads((chapter / props_name).read_text(encoding='utf-8'))['videoData']
         flags=props.get('style',{})
@@ -168,14 +169,18 @@ def join(manifest_path):
         if intro and index!=0 or (outro or end) and index!=len(chapters)-1:
             raise ValueError('Bookends belong only at the start and end of a complete video')
         opening=opening or intro;closing=closing or outro;ending=ending or end
-        duration = sum(math.ceil((s['duration'] + .5) * 30) for s in props['scenes']) / 30+(3 if intro else 0)+(5 if outro else 0)+(20 if end else 0)
+        from backend.services.bookends import seconds as bookend_seconds
+        if intro:opening_style=flags
+        if outro:closing_style=flags
+        duration = sum(math.ceil((s['duration'] + .5) * 30) for s in props['scenes']) / 30+bookend_seconds(flags,'intro')+bookend_seconds(flags,'outro')+(20 if end else 0)
         # Paths are internal UUID directories. Quote apostrophes for concat syntax.
         path = (chapter / f'{stem}.mp4').resolve().as_posix().replace("'", "'\\''")
         entries.extend([f"file '{path}'", f'duration {duration:.9f}'])
         for scene in props['scenes']:
             scenes.append({**scene, 'id': len(scenes) + 1})
     combined = folder / f'{stem}-combined-props.json'
-    write_json_atomic(combined, {'videoData': {'title': 'Full video', 'style':{'theme':'ocean','brand':'','showIntro':opening,'showOutro':closing,'endScreen':ending}, 'scenes': scenes}})
+    write_json_atomic(combined, {'videoData': {'title': 'Full video', 'style':{'theme':'ocean','brand':'','showIntro':opening,'showOutro':closing,'endScreen':ending,
+        **({'intro':opening_style['intro']} if opening_style.get('intro') else {}),**({'outro':closing_style['outro']} if closing_style.get('outro') else {})}, 'scenes': scenes}})
     listing = folder / 'chapters.concat.txt'
     listing.write_text('\n'.join(entries) + '\n', encoding='utf-8')
     # Build narration once on a frame-aligned sample timeline to avoid accumulating
@@ -183,7 +188,8 @@ def join(manifest_path):
     wav = folder / 'combined-narration.wav'
     with wave.open(str(wav), 'wb') as writer:
         writer.setparams((1, 2, 24000, 0, 'NONE', 'not compressed'))
-        if opening:writer.writeframes(b'\0\0'*(3*24000))
+        from backend.services.bookends import pcm as bookend_pcm
+        if opening:writer.writeframes(bookend_pcm(ROOT, opening_style, 'intro'))
         for scene in scenes:
             with wave.open(str(ROOT / 'renderer/public' / scene['audio']), 'rb') as source:
                 if (source.getnchannels(), source.getsampwidth(), source.getframerate()) != (1, 2, 24000):
@@ -192,7 +198,8 @@ def join(manifest_path):
                 writer.writeframes(source.readframes(samples))
             scheduled = math.ceil((scene['duration'] + .5) * 30) * 800
             writer.writeframes(b'\0\0' * (scheduled - samples))
-        if closing:writer.writeframes(b'\0\0'*(5*24000))
+        if closing:writer.writeframes(bookend_pcm(ROOT, closing_style, 'outro'))
+        if ending:writer.writeframes(b'\0\0'*(20*24000))
     subprocess.run([str(ffmpeg()), '-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', str(listing),
                     '-i', str(wav), '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'libmp3lame',
                     '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', str(output)], check=True)

@@ -21,6 +21,7 @@ DEFAULTS = {
     'logit': 'lowjit',
     'logits': 'lowjits',
     'ONNX': 'onyx',
+    'vs': 'versus',
 }
 
 MAX_ENTRIES = 200
