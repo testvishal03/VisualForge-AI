@@ -67,17 +67,23 @@ def _model():
         raise RuntimeError(f"Could not initialize local Kokoro. Install backend/requirements.txt with Python 3.12: {exc}") from exc
 
 
-def generate_speech(text: str, output_path: str | Path, voice: str | None = None) -> str:
-    _synthesize(text, output_path, voice)
+def generate_speech(text: str, output_path: str | Path, voice: str | None = None, lexicon: dict | None = None) -> str:
+    from backend.services.pronunciation import respell
+    _synthesize(respell(text, lexicon), output_path, voice)
     return str(output_path)
 
 
-def generate_timed_speech(text: str, output_path: str | Path, voice: str | None = None) -> dict:
-    """Write the same WAV as generate_speech and return words timed by the model's phoneme durations."""
+def generate_timed_speech(text: str, output_path: str | Path, voice: str | None = None, lexicon: dict | None = None) -> dict:
+    """Write the same WAV as generate_speech and return words timed by the model's phoneme durations.
+
+    With a pronunciation lexicon the voice reads the respelled text, while each written word is
+    timed by phonemizing its respelling, so captions keep the written form.
+    """
+    from backend.services.pronunciation import respell
     from backend.utils.word_timing import align_words
-    timings = _synthesize(text, output_path, voice)
+    timings = _synthesize(respell(text, lexicon), output_path, voice)
     model, language = _model(), voice_language(voice or DEFAULT_VOICE)
-    words, measured = align_words(text.strip(), timings, lambda word: model.tokenizer.phonemize(word, language))
+    words, measured = align_words(text.strip(), timings, lambda word: model.tokenizer.phonemize(respell(word, lexicon), language))
     return {"words": words, "measured": measured}
 
 

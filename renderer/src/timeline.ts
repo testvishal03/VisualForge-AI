@@ -11,6 +11,9 @@ import {validateBeatWords} from './presentation.ts';
 import {validateExplainer} from './explainer.ts';
 import {validateCanvas} from './canvas.ts';
 
+/** Length of the end screen YouTube end-screen elements are placed on (YouTube allows 5-20 s). */
+export const END_SCREEN_SECONDS = 20;
+
 export const FPS = 30;
 export const SCENE_END_PADDING_SECONDS = 0.5;
 
@@ -35,7 +38,8 @@ export function validateVideoData(value: unknown): asserts value is VideoData {
   const text=(value:unknown,limit:number)=>typeof value==='string'&&value.trim().length>0&&value.length<=limit&&!/[\x00-\x1f]/.test(value);
   if(data.style?.nextTopic!==undefined&&!text(data.style.nextTopic,160))throw new Error('Invalid next topic.');
   if(data.style?.agenda!==undefined&&(!Array.isArray(data.style.agenda)||data.style.agenda.length>100||data.style.agenda.some(t=>!text(t,160))))throw new Error('Invalid lesson agenda.');
-  for(const flag of [data.style?.showIntro,data.style?.showOutro,data.style?.topicMap])if(flag!==undefined&&typeof flag!=='boolean')throw new Error('Invalid bookend flag.');
+  for(const flag of [data.style?.showIntro,data.style?.showOutro,data.style?.topicMap,data.style?.endScreen])if(flag!==undefined&&typeof flag!=='boolean')throw new Error('Invalid bookend flag.');
+  if(data.style?.logo!==undefined&&(typeof data.style.logo!=='string'||data.style.logo.length>400000||!/^data:image\/(png|jpeg|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(data.style.logo)))throw new Error('Invalid channel logo.');
   const ids = new Set<number>();
   data.scenes.forEach((scene, index) => {
     const label = `Scene ${index + 1}`;
@@ -315,5 +319,8 @@ export function buildTimeline(videoData: VideoData, fps: number) {
     return scheduled;
   });
   const outroFrom=durationInFrames;
-  return { scenes, durationInFrames:durationInFrames+outroFrames, introFrames, outroFrames, outroFrom };
+  // The end screen follows the outro, so YouTube's end-screen elements sit on the last 20 seconds.
+  const endFrames=videoData.style?.endScreen?Math.ceil(END_SCREEN_SECONDS*fps):0;
+  const endFrom=outroFrom+outroFrames;
+  return { scenes, durationInFrames:endFrom+endFrames, introFrames, outroFrames, outroFrom, endFrames, endFrom };
 }

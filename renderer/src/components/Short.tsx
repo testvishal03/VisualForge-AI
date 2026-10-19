@@ -1,9 +1,9 @@
 import {AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig} from 'remotion';
 import type {Scene, VideoData} from '../types';
-import {CanvasArt, GRID_BACKGROUND} from './CanvasScene';
+import {CanvasArt, StageBackground} from './CanvasScene';
 import {Caption} from './Caption';
 import {SceneAudio} from './SceneAudio';
-import {COLORS, contentBox, reveal, textWidth} from '../canvas';
+import {BG, COLORS, contentBox, reveal, textWidth} from '../canvas';
 
 export type ShortSpec = {hook: string; title?: string};
 export type ShortProps = {videoData: VideoData; short: ShortSpec};
@@ -40,14 +40,21 @@ export function Short({videoData, short}: ShortProps) {
   scenes.reduce((at, s) => {starts.push(at); return at + shortFrames(s, fps);}, 0);
   const end = starts[starts.length - 1] + shortFrames(scenes[scenes.length - 1], fps);
   const hook = reveal(t, 0, .4), card = reveal(frame/fps, end/fps, .4);
-  return <AbsoluteFill style={{background: GRID_BACKGROUND, fontFamily: "'Segoe UI', Selawik, Arial, sans-serif", overflow: 'hidden'}}>
-    <div style={{position: 'absolute', left: 70, right: 70, top: 170, textAlign: 'center', color: '#ffffff', fontSize: short.hook.length > 40 ? 78 : 92,
-      fontWeight: 900, lineHeight: 1.08, letterSpacing: -2, opacity: hook, transform: `translateY(${(1 - hook)*30}px)`, textShadow: '0 6px 24px #000c'}}>
-      {short.hook}
-    </div>
-    <div style={{position: 'absolute', left: 40, right: 40, top: 450, textAlign: 'center', color: COLORS.cyan, fontWeight: 800, letterSpacing: 2,
-      fontSize: Math.min(34, 980/Math.max(1, textWidth(videoData.title ?? '', 1)*1.15)), whiteSpace: 'nowrap'}}>
-      {(videoData.title ?? '').toUpperCase()}
+  return <AbsoluteFill style={{background: BG, fontFamily: "'Segoe UI', Selawik, Arial, sans-serif", overflow: 'hidden'}}>
+    {/* The dot grid is SVG like the scene art: a CSS gradient background came out darker behind the art. */}
+    <svg width={1080} height={1920} style={{position: 'absolute', left: 0, top: 0}}>
+      <StageBackground id="short-dots" dot={1.8} tile={45} width={1080} height={1920}/>
+    </svg>
+    {/* Hook and episode title stack, so a three-line hook pushes the title down instead of overlapping it. */}
+    <div style={{position: 'absolute', left: 40, right: 40, top: 140, height: 380, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: 26}}>
+      <div style={{padding: '0 30px', textAlign: 'center', color: '#ffffff', fontSize: short.hook.length > 40 ? 78 : 92,
+        fontWeight: 900, lineHeight: 1.08, letterSpacing: -2, opacity: hook, transform: `translateY(${(1 - hook)*30}px)`, textShadow: '0 6px 24px #000c'}}>
+        {short.hook}
+      </div>
+      <div style={{textAlign: 'center', color: COLORS.cyan, fontWeight: 800, letterSpacing: 2,
+        fontSize: Math.min(34, 980/Math.max(1, textWidth(videoData.title ?? '', 1)*1.15)), whiteSpace: 'nowrap'}}>
+        {(videoData.title ?? '').toUpperCase()}
+      </div>
     </div>
     {scenes.map((scene, i) => <Sequence key={scene.id} from={starts[i]} durationInFrames={shortFrames(scene, fps)}>
       <ShortScene scene={scene} previous={scenes[i - 1]} first={i === 0}/>

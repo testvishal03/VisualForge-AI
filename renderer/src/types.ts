@@ -97,6 +97,10 @@ export type VideoData = {
     voice?: string;
     /** Next lesson in a series playlist, shown on the outro. */
     nextTopic?: string;
+    /** A 20-second end screen after the outro, with zones for YouTube end-screen elements. */
+    endScreen?: boolean;
+    /** Channel logo as a PNG, JPEG or SVG data URI; without it the brand monogram is drawn. */
+    logo?: string;
     /** Lesson topics for the intro and outro when they differ from this video's scenes (chapters). */
     agenda?: string[];
   };

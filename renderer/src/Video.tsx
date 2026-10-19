@@ -10,6 +10,7 @@ import {TopicGuide} from './components/TopicGuide';
 import {isIllustrated, lightCard, lightVideo} from './transitions';
 import {IntroScene, OutroScene} from './components/Bookends';
 import {CanvasScene} from './components/CanvasScene';
+import {EndScreen} from './components/Branding';
 
 /** The topic guide follows each scene's stage: light for illustrated boards, themed dark otherwise. */
 function guideColors(scene: Scene, theme?: string, light = false) {
@@ -47,6 +48,11 @@ export const Video = ({videoData}: VideoProps) => {
       {showOutro && (
         <Sequence key="outro" from={outroFrom} durationInFrames={timeline.outroFrames}>
           <OutroScene data={videoData}/>
+        </Sequence>
+      )}
+      {timeline.endFrames > 0 && (
+        <Sequence key="end-screen" from={timeline.endFrom} durationInFrames={timeline.endFrames}>
+          <EndScreen data={videoData}/>
         </Sequence>
       )}
     </AbsoluteFill>

@@ -251,6 +251,19 @@ export function CanvasArt({elements: given, t, previous}: {elements: CanvasEleme
 /** The stage's dot grid, as one CSS pattern rather than hundreds of SVG circles (which slowed rendering). */
 export const GRID_BACKGROUND = `radial-gradient(circle, #1e2846 1.6px, transparent 2px) 10px 10px / 3.125% 5.556%, ${BG}`;
 
+/**
+ * The same dark stage and dot grid drawn inside an SVG (1920x1080 units by default). Scaled or rotated stages use
+ * this instead of the CSS background, which Chrome rasterises in tiles that come out in slightly
+ * different shades once the stage is transformed.
+ */
+export function StageBackground({id, dot = 1.6, tile = 60, width = 1920, height = 1080}: {id: string; dot?: number; tile?: number; width?: number; height?: number}) {
+  return <>
+    <defs><pattern id={id} width={tile} height={tile} patternUnits="userSpaceOnUse"><circle cx={tile*.67} cy={tile*.67} r={dot} fill="#1e2846"/></pattern></defs>
+    <rect width={width} height={height} fill={BG}/>
+    <rect width={width} height={height} fill={`url(#${id})`}/>
+  </>;
+}
+
 /** A scene drawn from its hand-designed canvas: dark stage, dot grid, timed elements, word captions. */
 export function CanvasScene({scene, data, index, total, first, previous}: {scene: Scene; data: VideoData; index: number; total: number; first: boolean; previous?: Scene}) {
   const frame = useCurrentFrame(), {fps} = useVideoConfig(), t = frame/fps;

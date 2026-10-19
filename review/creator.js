@@ -190,8 +190,55 @@ function renderPlaylistSuggestion(){
   $('playlist-suggestion').hidden=!w?.next_topic&&!w?.active_project;
   $('playlist-next-label').textContent=w?.active_project?'Your current video is still in review. Refine it before moving on.':w?.next_topic?`Next lesson: ${w.next_topic}`:'';
   $('playlist-use-next').textContent=w?.active_project?'Continue current video':'Use suggested topic';
+  loadQueue().catch(()=>{});
 }
 $('studio-workspace').addEventListener('change',renderPlaylistSuggestion);
+
+/** Episode queue: scripts for a playlist made one after another, each ending in its publish kit. */
+const QUEUE_LABELS={waiting:'Waiting',running:'Generating',done:'Ready for review',failed:'Failed'};
+let queueTimer=null;
+async function loadQueue(){
+  const w=state.spaces?.find(w=>w.id===$('studio-workspace').value),box=$('episode-queue');
+  box.hidden=w?.kind!=='series';
+  if(box.hidden){clearTimeout(queueTimer);return;}
+  renderQueue((await api('/api/queue')).filter(row=>row.workspace_id===w.id));
+}
+function renderQueue(rows){
+  const list=$('queue-list');list.replaceChildren();
+  rows.forEach((row,i)=>{
+    const item=element('li',null,`queue-item ${row.status}`);
+    item.append(element('span',row.title||row.name||`Pasted script (${row.words} words)`,'queue-name'),element('span',QUEUE_LABELS[row.status]||row.status,'queue-status'));
+    if(row.error)item.append(element('span',row.error,'queue-error helper'));
+    const actions=element('span',null,'queue-actions');
+    const act=(label,action)=>{const b=element('button',label,'text-button');b.type='button';b.onclick=()=>guarded(async()=>{await api(`/api/queue/${row.id}/${action}`,{});await loadQueue();});actions.append(b);};
+    if(row.status==='done'&&row.project){const b=element('button','Open','text-button');b.type='button';b.onclick=()=>guarded(()=>openProject(row.project));actions.append(b);}
+    if(row.status==='failed'){act('Retry','retry');if(row.project){const b=element('button','Open','text-button');b.type='button';b.onclick=()=>guarded(()=>openProject(row.project));actions.append(b);}}
+    if(row.status==='waiting'&&i>0)act('Move up','up');
+    if(row.status!=='running')act('Remove','remove');
+    item.append(actions);list.append(item);
+  });
+  const left=rows.filter(r=>r.status==='waiting'||r.status==='running').length;
+  $('queue-note').textContent=rows.length?`${left} to make, ${rows.filter(r=>r.status==='done').length} ready`:'Nothing queued yet.';
+  clearTimeout(queueTimer);
+  if(left)queueTimer=setTimeout(()=>guarded(loadQueue),10000);
+}
+async function queueScripts(scripts){
+  const w=$('studio-workspace').value;
+  const rows=await api('/api/queue',{workspace_id:w,scripts,profile:$('studio-profile').value});
+  renderQueue(rows.filter(row=>row.workspace_id===w));
+  $('queue-note').textContent=`Queued ${scripts.length} episode${scripts.length>1?'s':''}. `+$('queue-note').textContent;
+}
+$('queue-add-script').onclick=()=>guarded(async()=>{
+  const text=$('studio-script').value.trim();
+  if(!text){creatorMode='script';updateCreatorInput();throw new Error("Paste Claude's script into the script box first, then queue it.");}
+  await queueScripts([{text,title:$('studio-title').value.trim()||undefined}]);
+  $('studio-script').value='';$('studio-title').value='';updateCreatorInput();
+});
+$('queue-files').onchange=e=>guarded(async()=>{
+  const files=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));e.target.value='';
+  if(files.length)await queueScripts(await Promise.all(files.map(async f=>({text:await f.text(),name:f.name}))));
+});
+$('queue-clear').onclick=()=>guarded(async()=>{await api('/api/queue/clear',{});await loadQueue();});
 /** Copy the Claude prompt for this playlist's next episode; Claude's answer goes into Paste a script. */
 $('playlist-claude-prompt').onclick=()=>guarded(async()=>{
   const w=state.spaces.find(w=>w.id===$('studio-workspace').value);if(!w)return;
@@ -279,7 +326,7 @@ window.addEventListener("beforeunload",event=>{if(state.reviewDirty){event.preve
 $("creator-edit").textContent="Advanced scene editor";document.querySelector(".creator-more").append($("creator-edit"),$("trash-space"));
 
 /** A safe, readable file name from the lesson title. */
-function fileStem(title){return (title||'visualforge').normalize('NFKD').replace(/[^ws-]/g,'').trim().replace(/s+/g,'-').slice(0,80)||'visualforge';}
+function fileStem(title){return (title||'visualforge').normalize('NFKD').replace(/[^\w\s-]/g,'').trim().replace(/\s+/g,'-').slice(0,80)||'visualforge';}
 function renderPublishKit(project,show){
   const kit=project.publish;
   $('publish-kit').hidden=!(show&&kit);
@@ -290,6 +337,7 @@ function renderPublishKit(project,show){
   $('publish-description-download').href=kit.description_url;$('publish-description-download').download=stem+'-description.txt';
   if($('publish-description').value!==kit.description)$('publish-description').value=kit.description;
   renderSeo(kit);
+  renderYouTube(project,kit);
   renderShorts(kit,project);
   $('publish-note').textContent=kit.chapters?`Includes ${kit.chapters} chapter markers timed from the finished video.`:(kit.chapters_note||'');
 }
@@ -312,6 +360,58 @@ function renderShorts(kit,project){
 }
 
 /** Title options and tags written with the script: each title copies with one click. */
+/** Upload to YouTube: one-time OAuth setup, then video, thumbnail, playlist and Shorts in one click. */
+let youtubeProject=null,youtubeTimer=null;
+async function loadYouTube(project){
+  youtubeProject=project;
+  const yt=await api(`/api/youtube?project=${project.id}`);
+  const running=yt.upload?.status==='running',mine=yt.upload?.project===project.id;
+  $('yt-setup').hidden=yt.configured;
+  $('yt-connect').hidden=!yt.configured||yt.connected;
+  $('yt-ready').hidden=!yt.connected;
+  $('yt-channel').textContent=yt.channel?.title||'connected';
+  const done=yt.uploaded||(mine&&yt.upload.result)||null;
+  $('yt-done').hidden=!done;
+  if(done){
+    const links=$('yt-links');links.replaceChildren();
+    const link=(label,url,privacy)=>{const li=element('li');const a=element('a',label);a.href=url;a.target='_blank';a.rel='noopener';li.append(a,element('span',` (${privacy})`,'helper'));links.append(li);};
+    link(`Video: ${done.title}`,done.url,done.privacy);
+    (done.shorts||[]).forEach(s=>link(`Short: ${s.title}`,s.url,s.privacy));
+    $('yt-notes').replaceChildren(...(done.notes||[]).map(n=>element('li',n)));
+  }
+  $('yt-upload').disabled=running;
+  $('yt-upload').textContent=done?'Upload again':'Upload to YouTube';
+  $('yt-progress').textContent=running?`${mine?'':'Another video: '}${yt.upload.step} ${yt.upload.percent}%`:mine&&yt.upload.status==='failed'?`Upload failed: ${yt.upload.error}`:'';
+  clearTimeout(youtubeTimer);
+  if(running)youtubeTimer=setTimeout(()=>guarded(()=>loadYouTube(youtubeProject)),3000);
+}
+function renderYouTube(project,kit){
+  $('publish-youtube').hidden=false;
+  const titles=(kit.titles||[]).map(t=>t.text);if(!titles.length)titles.push(state.doc?.title||project.topic);
+  const select=$('yt-title');
+  if([...select.options].map(o=>o.value).join('|')!==titles.join('|'))select.replaceChildren(...titles.map(t=>{const o=element('option',t);o.value=t;return o;}));
+  const w=state.spaces?.find(w=>w.id===project.workspace?.id);
+  $('yt-playlist-row').hidden=w?.kind!=='series';$('yt-playlist-name').textContent=w?.name||'';
+  const shorts=(kit.shorts||[]).filter(s=>s.url).length;
+  $('yt-shorts-row').hidden=!shorts;$('yt-shorts-count').textContent=String(shorts);
+  if(youtubeProject?.id!==project.id)guarded(()=>loadYouTube(project));
+}
+$('yt-client-save').onclick=()=>guarded(async()=>{await api('/api/youtube/client',{json:$('yt-client').value});$('yt-client').value='';await loadYouTube(youtubeProject);});
+$('yt-client-reset').onclick=()=>{$('yt-setup').hidden=false;$('yt-connect').hidden=true;};
+$('yt-connect-btn').onclick=()=>guarded(async()=>{
+  const {url}=await api('/api/youtube/connect',{});window.open(url,'_blank','noopener');
+  $('yt-connect').querySelector('p').textContent='Finish signing in on the Google tab, then come back: this updates by itself.';
+  const until=Date.now()+10*60*1000;
+  const check=async()=>{const yt=await api(`/api/youtube?project=${youtubeProject.id}`);if(yt.connected)await loadYouTube(youtubeProject);else if(Date.now()<until)setTimeout(()=>check().catch(()=>{}),3000);};
+  setTimeout(()=>check().catch(()=>{}),3000);
+});
+$('yt-disconnect').onclick=()=>guarded(async()=>{if(!confirm('Disconnect this YouTube channel from VisualForge?'))return;await api('/api/youtube/disconnect',{});await loadYouTube(youtubeProject);});
+$('yt-upload').onclick=()=>guarded(async()=>{
+  const p=youtubeProject,privacy=$('yt-privacy').value;
+  if(!confirm(`Upload "${$('yt-title').value}" to YouTube as ${privacy}${!$('yt-shorts-row').hidden&&$('yt-shorts').checked?' with its Shorts':''}?`))return;
+  await api(`/api/projects/${p.id}/youtube`,{title:$('yt-title').value,privacy,playlist:!$('yt-playlist-row').hidden&&$('yt-playlist').checked,shorts:!$('yt-shorts-row').hidden&&$('yt-shorts').checked});
+  await loadYouTube(p);
+});
 function renderSeo(kit){
   const box=$('publish-seo');box.hidden=!kit.titles?.length;
   if(box.hidden)return;

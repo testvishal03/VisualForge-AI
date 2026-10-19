@@ -1,0 +1,160 @@
+import io
+import json
+import tempfile
+import time
+import unittest
+from email.message import Message
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
+
+from backend.services import youtube as yt
+
+CLIENT = json.dumps({'installed': {'client_id': 'abc.apps.googleusercontent.com', 'client_secret': 'secret', 'project_id': 'p'}})
+
+
+def headers(**values):
+    message = Message()
+    for key, value in values.items():
+        message[key.replace('_', '-')] = value
+    return message
+
+
+class Response:
+    def __init__(self, status=200, body=None, **head):
+        self.status, self.raw = status, json.dumps(body).encode() if body is not None else b''
+        self.headers = headers(**({'Content_Type': 'application/json'} if body is not None else {}), **head)
+
+    def read(self):
+        return self.raw
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+class FakeGoogle:
+    """Answers the few Google endpoints the uploader uses, recording every request."""
+
+    def __init__(self, privacy=None):
+        self.requests, self.received, self.privacy = [], {}, privacy
+        self.videos = 0
+
+    def __call__(self, request, timeout=None):
+        url, method = request.full_url, request.get_method()
+        self.requests.append((method, url, request.headers, request.data))
+        if url == yt.TOKEN_URL:
+            return Response(body={'access_token': 'token', 'refresh_token': 'refresh', 'expires_in': 3600})
+        if '/channels?' in url:
+            return Response(body={'items': [{'id': 'UC1', 'snippet': {'title': 'My Channel'}}]})
+        if '/videos?uploadType=resumable' in url:
+            self.videos += 1
+            self.metadata = json.loads(request.data)
+            return Response(Location=f'https://upload.example/session{self.videos}')
+        if url.startswith('https://upload.example/'):
+            first, rest = request.headers['Content-range'].split(' ')[1].split('-')
+            last, total = map(int, rest.split('/'))
+            self.received[url] = self.received.get(url, b'') + request.data
+            if last + 1 < total:
+                raise HTTPError(url, 308, 'Resume Incomplete', headers(Range=f'bytes=0-{last}'), io.BytesIO(b''))
+            privacy = self.privacy or self.metadata['status']['privacyStatus']
+            return Response(body={'id': f'vid{url[-1]}', 'status': {'privacyStatus': privacy}})
+        if '/thumbnails/set' in url:
+            raise HTTPError(url, 403, 'Forbidden', headers(Content_Type='application/json'),
+                            io.BytesIO(json.dumps({'error': {'message': 'The user is not allowed to set custom thumbnails'}}).encode()))
+        if '/playlists?' in url and method == 'GET':
+            return Response(body={'items': [{'id': 'PL1', 'snippet': {'title': 'Machine Learning'}}]})
+        if '/playlistItems' in url:
+            return Response(body={'id': 'item'})
+        raise AssertionError(f'unexpected request {method} {url}')
+
+
+class YouTubeTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = Path(self.folder.name)
+        self.google = FakeGoogle()
+        self.youtube = yt.YouTube(self.root/'youtube', opener=self.google)
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def connect(self):
+        self.youtube.save_client(CLIENT)
+        url = self.youtube.connect_url('http://127.0.0.1:8765/')
+        query = parse_qs(urlsplit(url).query)
+        self.assertEqual(query['code_challenge_method'], ['S256'])
+        self.assertEqual(query['access_type'], ['offline'])
+        self.assertTrue(self.youtube.is_callback(query['state'][0]))
+        return self.youtube.finish(query['state'][0], 'code')
+
+    def test_client_file_is_checked(self):
+        for bad in ('not json', '{}', json.dumps({'installed': {'client_id': 'x', 'client_secret': 'y'}})):
+            with self.assertRaises(ValueError):
+                self.youtube.save_client(bad)
+        self.assertFalse(self.youtube.status()['configured'])
+
+    def test_connect_saves_tokens_and_channel_once(self):
+        self.assertEqual(self.connect(), {'id': 'UC1', 'title': 'My Channel'})
+        exchange = parse_qs(self.google.requests[0][3].decode())
+        self.assertIn('code_verifier', exchange)
+        self.assertEqual(self.youtube.status(), {'configured': True, 'connected': True, 'channel': {'id': 'UC1', 'title': 'My Channel'}})
+        with self.assertRaises(ValueError):
+            self.youtube.finish('used-state', 'code')
+
+    def test_expired_access_token_is_refreshed(self):
+        self.connect()
+        token = self.youtube.token()
+        token['expires'] = time.time() - 1
+        (self.root/'youtube/token.json').write_text(json.dumps(token), encoding='utf-8')
+        self.assertEqual(self.youtube.access_token(), 'token')
+        self.assertEqual(parse_qs(self.google.requests[-1][3].decode())['grant_type'], ['refresh_token'])
+
+    def test_resumable_upload_sends_every_chunk(self):
+        self.connect()
+        video = self.root/'video.mp4'
+        video.write_bytes(bytes(range(256)) * 100)
+        old, yt.CHUNK = yt.CHUNK, 10_000
+        try:
+            shares = []
+            made = self.youtube.upload(video, yt.snippet('Title', 'About', ['a']), 'public', shares.append)
+        finally:
+            yt.CHUNK = old
+        self.assertEqual(made['id'], 'vid1')
+        self.assertEqual(self.google.received['https://upload.example/session1'], video.read_bytes())
+        self.assertEqual(shares[-1], 1.0)
+        self.assertEqual(self.google.metadata['snippet']['categoryId'], yt.EDUCATION)
+        self.assertFalse(self.google.metadata['status']['selfDeclaredMadeForKids'])
+
+    def test_snippet_respects_youtube_limits(self):
+        meta = yt.snippet('x' * 150, 'Use <this> & that', ['machine learning'] * 40)
+        self.assertEqual(len(meta['title']), 100)
+        self.assertNotIn('<', meta['description'])
+        self.assertLessEqual(sum(len(t) + 2 for t in meta['tags']) + len(meta['tags']), 500 + len(meta['tags']) * 3)
+
+    def test_episode_upload_reports_forced_private_and_thumbnail_problem(self):
+        self.google.privacy = 'private'
+        self.connect()
+        folder = self.root/'project'
+        folder.mkdir()
+        for name in ('video.mp4', 'short-1.mp4', 'thumbnail.png'):
+            (folder/name).write_bytes(b'data')
+        uploads = yt.Uploads(self.youtube)
+        uploads.start('p1', folder, {'video': folder/'video.mp4', 'title': 'What Is ML?', 'description': 'About ML', 'tags': ['ml'],
+                                     'privacy': 'public', 'thumbnail': folder/'thumbnail.png', 'playlist': 'machine learning',
+                                     'shorts': [{'file': folder/'short-1.mp4', 'hook': 'Why rules fail', 'title': 'Why rules fail #Shorts'}]})
+        uploads.thread.join(10)
+        self.assertEqual(uploads.state['status'], 'complete', uploads.state)
+        record = yt.uploaded(folder)
+        self.assertEqual((record['video_id'], record['privacy'], record['playlist_id']), ('vid1', 'private', 'PL1'))
+        self.assertEqual(record['shorts'][0]['url'], 'https://youtube.com/shorts/vid2')
+        self.assertTrue(any('private' in note for note in record['notes']))
+        self.assertTrue(any('Thumbnail not set' in note for note in record['notes']))
+        short_meta = self.google.metadata['snippet']
+        self.assertIn('https://youtu.be/vid1', short_meta['description'])
+
+
+if __name__ == '__main__':
+    unittest.main()

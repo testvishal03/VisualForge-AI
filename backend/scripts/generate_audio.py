@@ -66,13 +66,15 @@ def main() -> int:
     parser.add_argument("--voice", default=DEFAULT_VOICE)
     parser.add_argument("--incremental", action="store_true", help="Regenerate only changed or missing narration")
     parser.add_argument("--directed", action="store_true", help="Synthesize measured sentence beats for visual synchronization")
+    parser.add_argument("--lexicon", type=Path, help="JSON pronunciation dictionary {written: spoken} (incremental audio only)")
     args = parser.parse_args()
     if args.input.resolve() == args.output.resolve():
         parser.error("Input and generated output must be different files.")
     try:
         if args.incremental or args.directed:
             from backend.services.incremental_audio import generate_incremental
-            generate_incremental(args.input, args.output, args.public_dir, args.voice, directed=args.directed)
+            lexicon = json.loads(args.lexicon.read_text(encoding="utf-8")) if args.lexicon else None
+            generate_incremental(args.input, args.output, args.public_dir, args.voice, directed=args.directed, lexicon=lexicon)
         else:
             generate(args.input, args.output, args.public_dir, args.voice)
         return 0

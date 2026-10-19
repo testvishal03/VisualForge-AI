@@ -16,6 +16,7 @@ def segments(data, timeline, version, profile):
     for i,row in enumerate(rows):
         spans.append((str(row['scene']['id']),row['from'],row['durationInFrames'],[r['scene'] for r in rows[max(0,i-1):i+2]]))
     if timeline['outroFrames']:spans.append(('outro',timeline['outroFrom'],timeline['outroFrames'],[rows[-1]['scene']]))
+    if timeline.get('endFrames'):spans.append(('endscreen',timeline['endFrom'],timeline['endFrames'],[]))
     return [{'id':uid,'from':start,'frames':count,'key':fingerprint(['scene-cache-v1',version,profile,data.get('title'),data.get('style'),start,count,neighbors])} for uid,start,count,neighbors in spans]
 
 
@@ -48,6 +49,13 @@ def assemble_audio(root, data, timeline, output):
         from backend.services.music import mix
         voice,_=sf.read(output,dtype='float64')
         sf.write(output,mix(voice,rate),rate,subtype='PCM_16',format='WAV')
+    elif timeline.get('endFrames'):
+        # Without a music bed the end screen would be silent, so the bed plays under it alone.
+        from backend.services.music import mix
+        voice,_=sf.read(output,dtype='float64')
+        start=max(0,len(voice)-round(timeline['endFrames']/30*rate))
+        voice[start:]=mix(voice[start:],rate)
+        sf.write(output,voice,rate,subtype='PCM_16',format='WAV')
 
 
 def batch_render(jobs, folder, props, parts, cache, profile):

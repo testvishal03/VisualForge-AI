@@ -276,7 +276,7 @@ class EditorJobs:
             directed=bool(project.get('directed') or any(s['visual'].get('worked') for s in document['scenes']))
             durations={}
             for row in document['scenes']:
-                speech=cached_speech(self.root/'renderer/public',row['narration'],self.voice(project['id']),directed=directed)
+                speech=cached_speech(self.root/'renderer/public',row['narration'],self.voice(project['id']),directed=directed,lexicon=self.lexicon(project['id']))
                 durations[row['uid']]=speech[1] if speech else len(row['narration'].split())/135*60
             selected_uids={s['uid'] for s in select_contiguous(document['scenes'],uid,durations)}
             selected=[s for s in video.scenes if document['scenes'][s.id-1]['uid'] in selected_uids]
@@ -293,7 +293,9 @@ class EditorJobs:
         selected_source = folder/'speech-source.json'
         write_json_atomic(selected_source, {'title': video.title, 'topic': video.topic, 'scenes': [s.model_dump() for s in selected]})
         metadata = folder/'speech.generated.json'
-        py('audio', 'generate_audio.py', ['--input', selected_source, '--output', metadata, '--incremental', *(['--directed'] if project.get('directed') or any(s['visual'].get('worked') for s in document['scenes']) else []), '--voice', self.voice(project['id'])])
+        lexicon = folder/'pronunciations.json'
+        write_json_atomic(lexicon, self.lexicon(project['id']))
+        py('audio', 'generate_audio.py', ['--input', selected_source, '--output', metadata, '--incremental', *(['--directed'] if project.get('directed') or any(s['visual'].get('worked') for s in document['scenes']) else []), '--voice', self.voice(project['id']), '--lexicon', lexicon])
         data = json.loads(metadata.read_text(encoding='utf-8'))
         self.state['audio_cache'] = data['cache']
         if action=='story_preview':
@@ -442,6 +444,12 @@ class EditorJobs:
                 self.state['message']=f'Model measurements were not made ({str(exc)[:160]}); those explainers stay illustrative or use the normal visual.'
         return results
 
+    def lexicon(self, project_id):
+        """Pronunciation dictionary for the narration: built-in terms plus the workspace's own entries."""
+        from backend.services.pronunciation import effective
+        find = getattr(self.workspaces, 'for_project', None)
+        return effective(((find(project_id) if find else None) or {}).get('pronunciations'))
+
     def voice(self, project_id):
         """Narration voice from the render style, so stand-in catalogues that only provide style() work."""
         from backend.tts.kokoro_tts import DEFAULT_VOICE
@@ -551,10 +559,10 @@ class EditorJobs:
         result['motion_urls'] = {}
         result['audio'] = {}
         result['preview_urls'] = {}
-        voice = self.voice(project['id'])
+        voice, lexicon = self.voice(project['id']), self.lexicon(project['id'])
         for scene in project['document']['scenes']:
             uid = scene['uid']
-            cached = cached_speech(self.root/'renderer/public', scene['narration'], voice, directed=bool(project.get('directed') or any(s['visual'].get('worked') for s in project['document']['scenes'])))
+            cached = cached_speech(self.root/'renderer/public', scene['narration'], voice, directed=bool(project.get('directed') or any(s['visual'].get('worked') for s in project['document']['scenes'])), lexicon=lexicon)
             if cached:
                 result['audio'][uid] = {'url': f"/media/{project['id']}/audio/{uid}?v={file_hash(cached[0])[:12]}", 'duration': cached[1]}
             record = project['previews'].get(uid)
@@ -587,7 +595,7 @@ class EditorJobs:
         plans=result['visual_plan']['scenes']
         intro=(plans[0].get('choreography') or {}).get('layout')=='intro'
         outro=(plans[-1].get('choreography') or {}).get('layout')=='outro'
-        bookends=(3 if style.get('showIntro') and not intro else 0)+(5 if style.get('showOutro') and not outro else 0)
+        bookends=(3 if style.get('showIntro') and not intro else 0)+(5 if style.get('showOutro') and not outro else 0)+(20 if style.get('endScreen') else 0)
         result['duration']['bookend_seconds']=bookends
         for field in ('estimated_seconds','measured_seconds'):
             if result['duration'][field] is not None:result['duration'][field]+=bookends
