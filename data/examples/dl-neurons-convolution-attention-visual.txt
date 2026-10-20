@@ -1,0 +1,55 @@
+An activation function decides how strongly a neuron fires. ReLU passes positive signals straight through and turns every negative signal into zero. Tanh squeezes any input into a smooth range between minus one and one.
+
+```visual
+{"elements": [
+  {"type": "headline", "text": "Activation functions", "at": 0},
+  {"type": "plot", "id": "act", "x": 960, "y": 590, "w": 1100, "h": 560, "xRange": [-3, 3], "yRange": [-1.5, 3], "xLabel": "input", "yLabel": "output", "at": 0},
+  {"type": "curve", "plot": "act", "shape": {"type": "relu"}, "color": "yellow", "at": 1, "dur": 1.2},
+  {"type": "pill", "x": 1330, "y": 380, "text": "ReLU", "color": "yellow", "at": 1, "delay": 0.8},
+  {"type": "curve", "plot": "act", "shape": {"type": "tanh"}, "color": "cyan", "at": 2, "dur": 1.2},
+  {"type": "pill", "x": 590, "y": 760, "text": "tanh", "color": "cyan", "at": 2, "delay": 0.8}
+]}
+```
+
+In forward propagation, numbers flow through the network one layer at a time. Each connection has a weight, shown here by its thickness. The signal reaches the output layer, which makes the prediction.
+
+```visual
+{"elements": [
+  {"type": "headline", "text": "Forward propagation", "at": 0},
+  {"type": "network", "x": 960, "y": 560, "w": 1200, "h": 520, "layers": [3, 5, 5, 2], "labels": ["Input", "Hidden", "Hidden", "Output"],
+   "at": 0, "delay": 0.4, "weights": true, "flow": {"at": 0, "delay": 2.4, "repeat": 2}},
+  {"type": "pill", "x": 1725, "y": 560, "text": "prediction", "color": "pink", "at": 2, "delay": 0.4}
+]}
+```
+
+A convolution slides a small three by three filter across an image. At each position it multiplies and adds the pixels under it, and writes one number into the output. Where the dark half meets the bright half, the output jumps to twenty seven: the filter has found an edge.
+
+```visual
+{"elements": [
+  {"type": "headline", "text": "Convolution finds an edge", "at": 0},
+  {"type": "text", "x": 465, "y": 270, "text": "Image", "size": "small", "color": "muted", "at": 0},
+  {"type": "grid", "x": 240, "y": 310, "cell": 75, "heat": true, "color": "cyan", "at": 0,
+   "rows": [[0, 0, 0, 9, 9, 9], [0, 0, 0, 9, 9, 9], [0, 0, 0, 9, 9, 9], [0, 0, 0, 9, 9, 9], [0, 0, 0, 9, 9, 9], [0, 0, 0, 9, 9, 9]],
+   "window": {"at": 1, "delay": 0.2, "size": [3, 3], "step": 0.35}},
+  {"type": "text", "x": 960, "y": 470, "text": "Filter", "size": "small", "color": "muted", "at": 0, "delay": 0.4},
+  {"type": "grid", "x": 870, "y": 510, "cell": 60, "color": "purple", "at": 0, "delay": 0.4, "rows": [[-1, 0, 1], [-1, 0, 1], [-1, 0, 1]]},
+  {"type": "text", "x": 1490, "y": 345, "text": "Output", "size": "small", "color": "muted", "at": 0},
+  {"type": "grid", "x": 1340, "y": 385, "cell": 75, "heat": true, "color": "yellow", "at": 0,
+   "rows": [[0, 27, 27, 0], [0, 27, 27, 0], [0, 27, 27, 0], [0, 27, 27, 0]],
+   "reveal": {"at": 1, "delay": 0.2, "step": 0.35}},
+  {"type": "stamp", "x": 1490, "y": 820, "text": "EDGE", "color": "yellow", "at": 2, "word": "edge"}
+]}
+```
+
+Attention lets each word decide which other words matter. Every row shows how much one word looks at the others. The word sat attends most to cat, because the cat is the one sitting.
+
+```visual
+{"elements": [
+  {"type": "headline", "text": "Attention scores", "at": 0},
+  {"type": "grid", "x": 700, "y": 330, "cell": 120, "heat": true, "color": "yellow", "decimals": 2, "at": 0, "delay": 0.4,
+   "rowLabels": ["The", "cat", "sat", "down"], "colLabels": ["The", "cat", "sat", "down"],
+   "rows": [[0.70, 0.20, 0.05, 0.05], [0.15, 0.60, 0.20, 0.05], [0.05, 0.65, 0.20, 0.10], [0.05, 0.15, 0.50, 0.30]],
+   "highlight": [[2, 1, "pink"]]},
+  {"type": "pill", "x": 1440, "y": 630, "text": "sat looks at cat", "color": "pink", "at": 2}
+]}
+```

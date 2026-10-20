@@ -808,6 +808,12 @@ window.addEventListener("beforeunload", (e) => {
     state.token = config.token;
     state.voices = config.voices || [];
     state.recommendedVoice = config.recommended_voice || "af_heart";
+    state.seriesPresets = config.series_presets || [];
+    $("playlist-preset-choice").replaceChildren(...state.seriesPresets.map((p) => {
+      const option = element("option", p.name);
+      option.value = p.key;
+      return option;
+    }));
     $("model-status").textContent = config.model?.label || "Local workspace";
     const runs = await api("/api/runs");
     for (const run of runs) {
@@ -987,6 +993,7 @@ function spaceDialog(w) {
   $("space-outro").checked = w ? w.show_outro === true : true;
   $("space-music").checked = w ? w.music === true : false;
   $("space-end-screen").checked = w ? w.end_screen === true : false;
+  $("space-series-style").value = w?.series_style || "";
   $("space-narrated").checked = w ? w.narrated_bookends !== false : true;
   $("space-sound-effects").checked = w ? w.sound_effects !== false : true;
   $("space-channel-name").value = w?.channel_name || "";
@@ -1117,6 +1124,7 @@ $("space-form").onsubmit = (e) => {
       end_screen: $("space-end-screen").checked,
       narrated_bookends: $("space-narrated").checked,
       sound_effects: $("space-sound-effects").checked,
+      series_style: $("space-series-style").value,
       channel_name: $("space-channel-name").value.trim(),
       intro_script: $("space-intro-script").value.trim(),
       outro_script: $("space-outro-script").value.trim(),
@@ -1494,11 +1502,9 @@ function updateTopicChoices(current=''){
   select.value=current;
 }
 $('space-topics').oninput=()=>updateTopicChoices($('space-current-topic').value);
-$('playlist-preset-ml').onclick=()=>{
-  $('space-title').value='Machine Learning';$('space-type').value='series';
-  $('space-topics').value=['What is Machine Learning?','AI vs ML vs Deep Learning','Supervised Learning','Unsupervised Learning','Reinforcement Learning','Features and Labels','Training vs Testing Data','Overfitting and Underfitting','Linear Regression','Logistic Regression','Decision Trees','Random Forest','K-Nearest Neighbors','K-Means Clustering','Model Evaluation','Accuracy, Precision, Recall, F1','Confusion Matrix','Cross Validation','Feature Engineering','End-to-End ML Project'].join('\n');updateTopicChoices();
-};
+/** A series preset fills the playlist and sets the visual language its Claude prompts ask for. */
 $('playlist-preset').onclick=()=>{
-  $('space-title').value='Generative AI Visualized';$('space-type').value='series';
-  $('space-topics').value=['What is Generative AI?','How Large Language Models Work','Tokens and Context Windows','Embeddings','Vector Databases','RAG','Prompt Engineering','Fine-Tuning','Tool Calling','AI Agents','MCP','Multimodal AI','Guardrails and AI Safety','Build a RAG Application','Build an AI Agent'].join('\n');updateTopicChoices();
+  const preset=(state.seriesPresets||[]).find(p=>p.key===$('playlist-preset-choice').value);if(!preset)return;
+  $('space-title').value=preset.name;$('space-type').value='series';$('space-series-style').value=preset.key;
+  $('space-topics').value=preset.topics.join('\n');updateTopicChoices();
 };

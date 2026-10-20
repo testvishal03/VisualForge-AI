@@ -15,7 +15,7 @@ def rules():
     return text.split('\n---\n', 1)[1].strip()
 
 
-def episode_prompt(topic, minutes=4, playlist=None, topics=(), audience='beginners'):
+def episode_prompt(topic, minutes=4, playlist=None, topics=(), audience='beginners', series=None):
     """The full prompt for `topic`; with a playlist, Claude also gets the episode's place in the series."""
     topic = topic.strip()
     words = max(150, min(1600, round(minutes * WORDS_PER_MINUTE)))
@@ -39,8 +39,6 @@ def episode_prompt(topic, minutes=4, playlist=None, topics=(), audience='beginne
             lines.append(f'- The next episode is "{later[0]}". End the recap paragraph with one sentence that sets it up.')
         else:
             lines.append('- It is the final episode: close the recap by connecting everything the playlist covered.')
-    lines += ['- Keep the visual language identical across episodes: yellow = the model or main idea, cyan = data and inputs,',
-              '  pink = outputs and predictions, green = correct or good, red = errors and risks. Reuse the same kind of',
-              '  picture for the same idea in every episode (for example, data is always points on a plot).',
-              f'- Use "{topic}" as the title idea in the first paragraph.']
+    from backend.services.series import guide
+    lines += [guide(series), f'- Use "{topic}" as the title idea in the first paragraph.']
     return body + '\n\n' + '\n'.join(lines)

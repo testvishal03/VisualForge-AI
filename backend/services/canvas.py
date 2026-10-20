@@ -51,7 +51,7 @@ TYPES = {
     'segments': ({'plot', 'segments'}, {'color', 'dashed'}),
     'region': ({'plot', 'polygon'}, {'color'}),
     'table': ({'x', 'y', 'rows'}, {'colWidth', 'rowHeight', 'header', 'highlight', 'color', 'stagger'}),
-    'network': ({'x', 'y', 'w', 'h', 'layers'}, {'color', 'labels'}),
+    'network': ({'x', 'y', 'w', 'h', 'layers'}, {'color', 'labels', 'flow', 'weights'}),
     'counter': ({'x', 'y', 'value'}, {'begin', 'prefix', 'suffix', 'decimals', 'size', 'color', 'dur'}),
     # A decision tree that grows level by level; "trace" later lights up one decision path.
     'tree': ({'x', 'y', 'root'}, {'w', 'h', 'color', 'stagger', 'trace'}),
@@ -59,11 +59,15 @@ TYPES = {
     'clusters': ({'plot', 'data'}, {'k', 'init', 'iterations', 'classes', 'r', 'dur'}),
     # Cross-validation: k rounds, each holding out a different fold for testing.
     'folds': ({'x', 'y', 'w'}, {'k', 'h', 'scores', 'color', 'stagger'}),
+    # A matrix or heatmap (an image, weights, attention): a "window" slides across it (convolution) and
+    # "reveal" shows cells one by one in step with it (the output feature map).
+    'grid': ({'x', 'y', 'rows'}, {'cell', 'heat', 'color', 'rowLabels', 'colLabels', 'highlight', 'window', 'reveal', 'decimals'}),
 }
 COMMON = {'id', 'type', 'at', 'delay', 'word', 'out', 'pulse', 'moveTo', 'dim', 'typing'}
 ML_KEYS = {'xRange', 'yRange', 'xLabel', 'yLabel', 'grid', 'plot', 'data', 'classes', 'stagger', 'shape', 'start', 'path',
            'segments', 'polygon', 'rows', 'colWidth', 'rowHeight', 'header', 'highlight', 'layers', 'labels', 'value', 'begin',
-           'prefix', 'suffix', 'decimals', 'root', 'k', 'init', 'iterations', 'scores'}
+           'prefix', 'suffix', 'decimals', 'root', 'k', 'init', 'iterations', 'scores', 'cell', 'heat', 'rowLabels', 'colLabels', 'weights'}
+TIMED = {'trace', 'window', 'reveal', 'flow'}  # nested {"at": sentence, ...} actions, timed like moveTo
 MAX_TREE_NODES, MAX_TREE_DEPTH = 15, 4
 SAMPLES = 60  # points used to draw a curve given by a formula
 MAX_ELEMENTS = 40
@@ -194,9 +198,9 @@ def _ml_value(key, value, where, element_type):
     if key == 'stagger':
         return _number(value, 0, 1, f'{where} stagger')
     if key == 'shape':
-        kinds = {'line': {'slope', 'intercept'}, 'sigmoid': {'k', 'x0'}, 'poly': {'coefficients'}}
+        kinds = {'line': {'slope', 'intercept'}, 'sigmoid': {'k', 'x0'}, 'poly': {'coefficients'}, 'relu': {'slope'}, 'tanh': {'k'}}
         if not isinstance(value, dict) or value.get('type') not in kinds or set(value) - {'type'} - kinds[value['type']]:
-            raise CanvasError(f'{where}: shape is {{"type": "line", "slope", "intercept"}}, {{"type": "sigmoid", "k", "x0"}} or {{"type": "poly", "coefficients": [...]}}')
+            raise CanvasError(f'{where}: shape is {{"type": "line", "slope", "intercept"}}, {{"type": "sigmoid", "k", "x0"}}, {{"type": "relu", "slope" (leaky)}}, {{"type": "tanh", "k"}} or {{"type": "poly", "coefficients": [...]}}')
         for name, number in value.items():
             if name == 'type':
                 continue
@@ -204,6 +208,12 @@ def _ml_value(key, value, where, element_type):
             if not isinstance(numbers, list) or not 1 <= len(numbers) <= 8 or any(type(v) not in (int, float) or not math.isfinite(v) for v in numbers):
                 raise CanvasError(f'{where}: shape {name} must be a number' + (' list' if name == 'coefficients' else ''))
         return dict(value)
+    if key == 'rows' and element_type == 'grid':
+        if not isinstance(value, list) or not 1 <= len(value) <= 12 or any(not isinstance(r, list) or len(r) != len(value[0]) or not 1 <= len(r) <= 12 for r in value):
+            raise CanvasError(f'{where}: grid rows must be 1 to 12 equal rows of 1 to 12 cells')
+        if any(not (type(c) in (int, float) and math.isfinite(c) or isinstance(c, str) and len(c) <= 6) for r in value for c in r):
+            raise CanvasError(f'{where}: grid cells are numbers or text of at most 6 characters')
+        return [list(r) for r in value]
     if key == 'rows':
         if not isinstance(value, list) or not 1 <= len(value) <= 12 or any(not isinstance(r, list) or not 1 <= len(r) <= 8 for r in value):
             raise CanvasError(f'{where}: rows must be 1 to 12 rows of 1 to 8 cells')
@@ -226,6 +236,16 @@ def _ml_value(key, value, where, element_type):
         if not isinstance(value, list) or not 2 <= len(value) <= 6 or any(type(n) is not int or not 1 <= n <= 8 for n in value):
             raise CanvasError(f'{where}: layers lists 2 to 6 neuron counts from 1 to 8')
         return value
+    if key == 'cell':
+        return _number(value, 24, 160, f'{where} cell')
+    if key in ('heat', 'weights'):
+        if type(value) is not bool:
+            raise CanvasError(f'{where}: {key} must be true or false')
+        return value
+    if key in ('rowLabels', 'colLabels'):
+        if not isinstance(value, list) or len(value) > 12:
+            raise CanvasError(f'{where}: {key} lists one short label per row or column')
+        return [_text(v, f'{where} label', 12) for v in value]
     if key == 'labels':
         if not isinstance(value, list) or len(value) > 6:
             raise CanvasError(f'{where}: labels lists one short name per layer')
@@ -310,6 +330,13 @@ def _expand(shape, x_range):
     xs = [low + (high - low) * i / (SAMPLES - 1) for i in range(SAMPLES)]
     if shape['type'] == 'line':
         return [[x, shape.get('slope', 1) * x + shape.get('intercept', 0)] for x in xs]
+    if shape['type'] == 'relu':
+        if low < 0 < high:
+            xs = sorted(xs + [0.0])  # keep the corner sharp
+        leak = shape.get('slope', 0)
+        return [[x, x if x > 0 else leak * x] for x in xs]
+    if shape['type'] == 'tanh':
+        return [[x, math.tanh(shape.get('k', 1) * x)] for x in xs]
     if shape['type'] == 'sigmoid':
         k, x0 = shape.get('k', 1), shape.get('x0', 0)
         return [[x, 1 / (1 + math.exp(max(-60, min(60, -k * (x - x0)))))] for x in xs]
@@ -351,6 +378,23 @@ def _resolve_plots(clean):
                 if step >= len(node.get('children', [])):
                     raise CanvasError(f'element {index}: trace path {row["trace"]["path"]} leaves the tree')
                 node = node['children'][step]
+        if row['type'] == 'grid':
+            height, width = len(row['rows']), len(row['rows'][0])
+            if 'window' in row:
+                size = row['window']['size']
+                if size[0] > height or size[1] > width:
+                    raise CanvasError(f'element {index}: the window is larger than the grid')
+                if row['window']['path'] is None:
+                    # Without a path the window scans the whole grid, row by row (stride 1).
+                    row['window']['path'] = [[r, c] for r in range(height - size[0] + 1) for c in range(width - size[1] + 1)][:40]
+                if any(r + size[0] > height or c + size[1] > width for r, c in row['window']['path']):
+                    raise CanvasError(f'element {index}: the window path leaves the grid')
+            for r, c, _ in row.get('highlight', []):
+                if not (0 <= r < height and 0 <= c < width):
+                    raise CanvasError(f'element {index}: highlight cell [{r}, {c}] is outside the grid')
+            for key, count in (('rowLabels', height), ('colLabels', width)):
+                if key in row and len(row[key]) != count:
+                    raise CanvasError(f'element {index}: {key} needs one label per ' + ('row' if key == 'rowLabels' else 'column'))
         if row['type'] == 'folds' and 'scores' in row and len(row['scores']) != row.get('k', 5):
             raise CanvasError(f'element {index}: folds needs one score per fold (k = {row.get("k", 5)})')
         if row['type'] == 'table':
@@ -410,6 +454,31 @@ def validate(spec, sentences):
             if not isinstance(dim, dict) or set(dim) - {'at', 'delay'} or type(dim.get('at', 0)) is not int:
                 raise CanvasError(f'{where}: "dim" is {{"at": sentence, "delay": seconds}}')
             row['dim'] = {'at': min(dim.get('at', 0), len(sentences) - 1), 'delay': _number(dim.get('delay', 0), 0, 10, f'{where} dim delay')}
+        for action in ('window', 'reveal', 'flow'):
+            if action not in element:
+                continue
+            spec, allowed = element[action], {'window': {'at', 'delay', 'size', 'path', 'step'}, 'reveal': {'at', 'delay', 'step'},
+                                              'flow': {'at', 'delay', 'repeat'}}[action]
+            owner = {'window': 'grid', 'reveal': 'grid', 'flow': 'network'}[action]
+            if element['type'] != owner or not isinstance(spec, dict) or set(spec) - allowed or type(spec.get('at', 0)) is not int:
+                raise CanvasError(f'{where}: "{action}" is {{' + ', '.join(f'"{k}"' for k in sorted(allowed)) + f'}} on a {owner}')
+            timing = {'at': min(spec.get('at', 0), len(sentences) - 1), 'delay': _number(spec.get('delay', 0), 0, 10, f'{where} {action} delay')}
+            if action in ('window', 'reveal'):
+                timing['step'] = _number(spec.get('step', .6), .15, 3, f'{where} {action} step')
+            if action == 'flow':
+                repeat = spec.get('repeat', 1)
+                if type(repeat) is not int or not 1 <= repeat <= 3:
+                    raise CanvasError(f'{where}: flow repeat must be 1 to 3')
+                timing['repeat'] = repeat
+            if action == 'window':
+                size, path = spec.get('size', [3, 3]), spec.get('path')
+                if not isinstance(size, list) or len(size) != 2 or any(type(n) is not int or not 1 <= n <= 6 for n in size):
+                    raise CanvasError(f'{where}: window size is [rows, columns], each 1 to 6')
+                if path is not None and (not isinstance(path, list) or not 1 <= len(path) <= 40
+                                         or any(not isinstance(p, list) or len(p) != 2 or any(type(n) is not int or n < 0 for n in p) for p in path)):
+                    raise CanvasError(f'{where}: window path lists 1 to 40 [row, column] positions')
+                timing['size'], timing['path'] = size, path
+            row[action] = timing
         if 'trace' in element:
             trace = element['trace']
             if element['type'] != 'tree' or not isinstance(trace, dict) or set(trace) - {'at', 'delay', 'path'} or type(trace.get('at', 0)) is not int \
@@ -423,7 +492,7 @@ def validate(spec, sentences):
             row['typing'] = element['typing']
         for key in (required | optional) & set(element):
             value = element[key]
-            if key == 'trace':
+            if key in TIMED:
                 continue  # checked above
             if key in ML_KEYS:
                 row[key] = _ml_value(key, value, where, element['type'])
@@ -562,6 +631,9 @@ def bounds(row):
     if t == 'tree':
         w = row.get('w', 1200)
         return x - w / 2, y, x + w / 2, y + row.get('h', 560)
+    if t == 'grid':
+        cell, labels = row.get('cell', 72), 90 if row.get('rowLabels') else 0
+        return x - labels, y - (44 if row.get('colLabels') else 0), x + len(row['rows'][0]) * cell, y + len(row['rows']) * cell
     if t == 'folds':
         k = row.get('k', 5)
         return x, y, x + row['w'], y + row.get('h', k * 74) + (70 if row.get('scores') else 0)
@@ -620,9 +692,13 @@ def timed(spec, beats):
         return round(cue_time(beat, spoken) + delay, 3)
     elements = []
     for row in spec['elements']:
-        timed_row = {k: v for k, v in row.items() if k not in ('at', 'delay', 'word', 'out', 'pulse', 'moveTo', 'dim', 'trace')}
+        timed_row = {k: v for k, v in row.items() if k not in ('at', 'delay', 'word', 'out', 'pulse', 'moveTo', 'dim', 'trace', 'window', 'reveal', 'flow')}
         if 'trace' in row:
             timed_row['trace'] = {'t': moment(row['trace']['at'], row['trace']['delay']), 'path': row['trace']['path']}
+        for action in ('window', 'reveal', 'flow'):
+            if action in row:
+                timed_row[action] = {**{k: v for k, v in row[action].items() if k not in ('at', 'delay')},
+                                     't': moment(row[action]['at'], row[action]['delay'])}
         timed_row['t'] = moment(row['at'], row['delay'], row.get('word'))
         if row['type'] == 'clusters':
             # Every K-means step must finish while its sentence is still on screen: shorten the steps to fit.

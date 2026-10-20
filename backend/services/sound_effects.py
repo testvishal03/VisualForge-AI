@@ -24,7 +24,7 @@ SOUND = {
     'box': 'pop', 'pill': 'pop', 'bubble': 'pop', 'icon': 'pop', 'ring': 'pop', 'bar': 'pop', 'check': 'ding',
     'cross': 'thud', 'stamp': 'stamp', 'arrow': 'whoosh', 'mover': 'whoosh', 'curve': 'whoosh', 'line': 'whoosh',
     'table': 'tick', 'tree': 'pop', 'folds': 'tick', 'network': 'pop', 'counter': 'tick', 'plot': 'whoosh',
-    'headline': 'whoosh', 'points': 'tick', 'clusters': 'tick', 'dot': 'pop',
+    'headline': 'whoosh', 'points': 'tick', 'clusters': 'tick', 'dot': 'pop', 'grid': 'tick',
 }
 
 
@@ -95,6 +95,11 @@ def events(data):
                 found.append((offset + element['t'], sound))
             if element['type'] == 'tree' and element.get('trace'):
                 found.append((offset + element['trace']['t'], 'ding'))
+            if element.get('flow'):
+                found.append((offset + element['flow']['t'], 'whoosh'))
+            if element.get('window'):
+                window = element['window']
+                found.extend((offset + window['t'] + i * window['step'], 'tick') for i in range(len(window['path'])))
         cursor += math.ceil((scene['duration'] + SCENE_END_PADDING) * FPS)
     outro = style.get('outro')
     if outro and bookends.frames(style, 'outro'):

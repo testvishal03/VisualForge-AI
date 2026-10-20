@@ -7,7 +7,7 @@ import type {Scene} from './types.ts';
 export type CanvasPoint = string | [number, number];
 export type CanvasElement = {
   type: 'box'|'arrow'|'bubble'|'pill'|'check'|'cross'|'stamp'|'text'|'headline'|'bracket'|'ring'|'bar'|'icon'|'mover'|'line'
-    |'plot'|'points'|'curve'|'dot'|'segments'|'region'|'table'|'network'|'counter'|'tree'|'clusters'|'folds';
+    |'plot'|'points'|'curve'|'dot'|'segments'|'region'|'table'|'network'|'counter'|'tree'|'clusters'|'folds'|'grid';
   id?: string; t: number; tOut?: number; tPulse?: number;
   x?: number; y?: number; w?: number; h?: number; r?: number; x1?: number; x2?: number;
   text?: string; sub?: string; label?: string; name?: string; icon?: string;
@@ -22,10 +22,17 @@ export type CanvasElement = {
   /** Decision tree, K-means run (computed by the backend) and cross-validation folds. */
   root?: TreeNode; trace?: {t: number; path: number[]};
   steps?: {centroids: [number, number][]; labels: number[]}[]; k?: number; scores?: number[];
+  /** Grid (matrix / heatmap) with a sliding window and cell-by-cell fill; signal flow through a network. */
+  cell?: number; heat?: boolean; rowLabels?: string[]; colLabels?: string[];
+  window?: {t: number; step: number; size: [number, number]; path: [number, number][]}; reveal?: {t: number; step: number};
+  flow?: {t: number; repeat: number}; weights?: boolean;
   /** Later movement, a fade into the background, and typed-out text. */
   move?: {t: number; x: number; y: number; dur: number}; tDim?: number; typing?: boolean;
 };
-export type TreeNode = {text: string; edge?: string; color?: string; children?: TreeNode[]};
+/** A grid's cells: the backend sends them as "rows" (shared with tables, which hold text). */
+export const gridRows = (e: CanvasElement) => (e.rows ?? []) as unknown as (number|string)[][];
+
+export type TreeNode ={text: string; edge?: string; color?: string; children?: TreeNode[]};
 /** A laid-out tree node: its centre, level, parent (index into the list) and child-index path from the root. */
 export type PlacedNode = {node: TreeNode; x: number; y: number; depth: number; parent: number; path: number[]; w: number};
 
@@ -57,7 +64,7 @@ export const COLORS: Record<string, string> = {
 export const BG = '#0b1020', PANEL = '#151d36';
 export const SIZES: Record<string, [number, number]> = {title: [140, 900], h2: [64, 750], body: [34, 600], small: [28, 600]};
 const TYPES = ['box','arrow','bubble','pill','check','cross','stamp','text','headline','bracket','ring','bar','icon','mover','line',
-  'plot','points','curve','dot','segments','region','table','network','counter','tree','clusters','folds'];
+  'plot','points','curve','dot','segments','region','table','network','counter','tree','clusters','folds','grid'];
 
 export function validateCanvas(scene: Scene) {
   const c = scene.canvas;
@@ -119,6 +126,10 @@ export function bounds(e: CanvasElement): {x0: number; y0: number; x1: number; y
   if (e.type === 'bar') return {x0: x, y0: y, x1: x + (e.w ?? 100), y1: y + (e.h ?? 30)};
   if (e.type === 'plot' || e.type === 'network') return {x0: x - (e.w ?? 800)/2, y0: y - (e.h ?? 500)/2, x1: x + (e.w ?? 800)/2, y1: y + (e.h ?? 500)/2};
   if (e.type === 'table') {const {w, h} = tableSize(e); return {x0: x, y0: y, x1: x + w, y1: y + h};}
+  if (e.type === 'grid') {
+    const rows = gridRows(e), cell = e.cell ?? 72;
+    return {x0: x - (e.rowLabels ? 90 : 0), y0: y - (e.colLabels ? 44 : 0), x1: x + (rows[0]?.length ?? 1)*cell, y1: y + rows.length*cell};
+  }
   if (e.type === 'tree') return {x0: x - (e.w ?? 1200)/2, y0: y, x1: x + (e.w ?? 1200)/2, y1: y + (e.h ?? 560)};
   if (e.type === 'folds') return {x0: x, y0: y, x1: x + (e.w ?? 1400), y1: y + (e.h ?? (e.k ?? 5)*74) + (e.scores ? 70 : 0)};
   return {x0: x - r, y0: y - r, x1: x + r, y1: y + r};

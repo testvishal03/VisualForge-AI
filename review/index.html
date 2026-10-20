@@ -375,7 +375,7 @@ Make the explanation concrete and concise. Avoid hype.</textarea
     <dialog id="space-dialog">
       <form id="space-form">
         <div class="eyebrow">YOUR CHANNEL, ORGANIZED</div>
-        <h2 id="space-dialog-title">New workspace</h2><details><summary>Playlist topic sequence</summary><button id="playlist-preset" type="button" class="secondary">Use Generative AI Visualized preset</button> <button id="playlist-preset-ml" type="button" class="secondary">Use Machine Learning preset</button><label>Topics in order (one per line)<textarea id="space-topics" rows="7"></textarea></label><label>Current topic (optional)<select id="space-current-topic"></select></label><p class="helper">Next suggestions follow this sequence and existing episodes. This does not mark any video as published to YouTube.</p></details>
+        <h2 id="space-dialog-title">New workspace</h2><details><summary>Playlist topic sequence</summary><label>Series preset <select id="playlist-preset-choice"></select></label> <button id="playlist-preset" type="button" class="secondary">Use preset</button><input type="hidden" id="space-series-style" /><label>Topics in order (one per line)<textarea id="space-topics" rows="7"></textarea></label><label>Current topic (optional)<select id="space-current-topic"></select></label><p class="helper">Next suggestions follow this sequence and existing episodes. This does not mark any video as published to YouTube.</p></details>
         <label for="space-title">Name</label
         ><input id="space-title" required maxlength="120" /><label
           for="space-type"
