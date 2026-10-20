@@ -38,6 +38,10 @@ PRESETS = {
   idea in focus, pink = outputs and predictions, purple = weights and parameters, red = loss and error, green = correct.
 - A neural network is always a "network" element; when the narration says data flows forward, give it "flow" so pulses
   travel layer by layer, and "weights": true when weights are the point (thickness = strength, cyan positive, pink negative).
+- One neuron is a "neuron" element (it computes inputs x weights + bias and the activation itself); gradient descent is a
+  "descent" element on a plot; backpropagation is a network with "flow": {"direction": "backward"} after a forward flow.
+- RNNs and LSTMs are an "rnn" element; attention is an "attention" element for one token (plus a heatmap "grid" for all
+  tokens); diffusion is a "denoise" element.
 - A neuron is always the same picture: input rings on the left, arrows labelled with weights into one yellow box
   ("sum + bias"), then an activation box, then the output ring on the right.
 - Activation functions are curves on a plot: {"type": "relu"}, {"type": "relu", "slope": 0.1} (leaky), {"type": "sigmoid"},

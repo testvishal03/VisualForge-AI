@@ -7,7 +7,7 @@ import type {Scene} from './types.ts';
 export type CanvasPoint = string | [number, number];
 export type CanvasElement = {
   type: 'box'|'arrow'|'bubble'|'pill'|'check'|'cross'|'stamp'|'text'|'headline'|'bracket'|'ring'|'bar'|'icon'|'mover'|'line'
-    |'plot'|'points'|'curve'|'dot'|'segments'|'region'|'table'|'network'|'counter'|'tree'|'clusters'|'folds'|'grid';
+    |'plot'|'points'|'curve'|'dot'|'segments'|'region'|'table'|'network'|'counter'|'tree'|'clusters'|'folds'|'grid'|'neuron'|'descent'|'rnn'|'attention'|'denoise';
   id?: string; t: number; tOut?: number; tPulse?: number;
   x?: number; y?: number; w?: number; h?: number; r?: number; x1?: number; x2?: number;
   text?: string; sub?: string; label?: string; name?: string; icon?: string;
@@ -25,7 +25,11 @@ export type CanvasElement = {
   /** Grid (matrix / heatmap) with a sliding window and cell-by-cell fill; signal flow through a network. */
   cell?: number; heat?: boolean; rowLabels?: string[]; colLabels?: string[];
   window?: {t: number; step: number; size: [number, number]; path: [number, number][]}; reveal?: {t: number; step: number};
-  flow?: {t: number; repeat: number}; weights?: boolean;
+  flow?: {t: number; repeat: number; direction?: 'forward'|'backward'}; weights?: boolean|number[];
+  /** Neuron, gradient descent, unrolled RNN, attention arcs and denoising (results computed by the backend). */
+  inputs?: number[]; bias?: number; activation?: string; products?: number[]; sum?: number; output?: number;
+  center?: [number, number]; origin?: [number, number]; scale?: [number, number]; rate?: number; moves?: number;
+  tokens?: string[]; unit?: string; outputs?: string[]; focus?: number; image?: number[][]; stages?: number; step?: number;
   /** Later movement, a fade into the background, and typed-out text. */
   move?: {t: number; x: number; y: number; dur: number}; tDim?: number; typing?: boolean;
 };
@@ -64,7 +68,7 @@ export const COLORS: Record<string, string> = {
 export const BG = '#0b1020', PANEL = '#151d36';
 export const SIZES: Record<string, [number, number]> = {title: [140, 900], h2: [64, 750], body: [34, 600], small: [28, 600]};
 const TYPES = ['box','arrow','bubble','pill','check','cross','stamp','text','headline','bracket','ring','bar','icon','mover','line',
-  'plot','points','curve','dot','segments','region','table','network','counter','tree','clusters','folds','grid'];
+  'plot','points','curve','dot','segments','region','table','network','counter','tree','clusters','folds','grid','neuron','descent','rnn','attention','denoise'];
 
 export function validateCanvas(scene: Scene) {
   const c = scene.canvas;
@@ -126,6 +130,10 @@ export function bounds(e: CanvasElement): {x0: number; y0: number; x1: number; y
   if (e.type === 'bar') return {x0: x, y0: y, x1: x + (e.w ?? 100), y1: y + (e.h ?? 30)};
   if (e.type === 'plot' || e.type === 'network') return {x0: x - (e.w ?? 800)/2, y0: y - (e.h ?? 500)/2, x1: x + (e.w ?? 800)/2, y1: y + (e.h ?? 500)/2};
   if (e.type === 'table') {const {w, h} = tableSize(e); return {x0: x, y0: y, x1: x + w, y1: y + h};}
+  if (e.type === 'neuron') return {x0: x - 520, y0: y - 230, x1: x + 520, y1: y + 230};
+  if (e.type === 'rnn') return {x0: x, y0: y - 250, x1: x + (e.w ?? 1200), y1: y + 190};
+  if (e.type === 'attention') return {x0: x, y0: y - 230, x1: x + (e.w ?? 1200), y1: y + 120};
+  if (e.type === 'denoise') {const c = e.cell ?? 40, img = e.image ?? [[0]]; return {x0: x, y0: y, x1: x + img[0].length*c, y1: y + img.length*c + 50};}
   if (e.type === 'grid') {
     const rows = gridRows(e), cell = e.cell ?? 72;
     return {x0: x - (e.rowLabels ? 90 : 0), y0: y - (e.colLabels ? 44 : 0), x1: x + (rows[0]?.length ?? 1)*cell, y1: y + rows.length*cell};

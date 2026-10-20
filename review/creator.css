@@ -92,3 +92,4 @@ label.check{display:flex;gap:10px;align-items:flex-start;text-align:left;font-we
 .danger-text{color:#b3392c}
 .yt-edit{margin-top:14px;padding:16px;border:1px solid var(--line);border-radius:12px;background:#fbfcfb}.yt-edit h4{margin:0 0 6px}
 .yt-schedule-note{flex-basis:100%;margin:0}
+.episode-review img.stale,img.stale{opacity:.7;filter:grayscale(.35)}

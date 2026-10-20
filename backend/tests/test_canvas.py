@@ -166,7 +166,7 @@ class MachineLearningVisualTests(unittest.TestCase):
         timed_rows = timed({'elements': rows}, beats)['elements']
         self.assertEqual(timed_rows[0]['window']['t'], 3.0)
         self.assertEqual(timed_rows[1]['reveal'], {'step': .4, 't': 3.0})
-        self.assertEqual(timed_rows[2]['flow'], {'repeat': 2, 't': 0})
+        self.assertEqual(timed_rows[2]['flow'], {'repeat': 2, 'direction': 'forward', 't': 0})
         for bad, message in [(image | {'window': {'size': [5, 5]}}, 'larger than the grid'),
                              (image | {'window': {'path': [[3, 3]]}}, 'leaves the grid'),
                              (image | {'rows': [[1, 2], [3]]}, 'equal rows'),
@@ -201,6 +201,38 @@ class MachineLearningVisualTests(unittest.TestCase):
         for scene, spec in zip(video.scenes, specs):
             validate(spec, sentences(scene.narration))
 
+    def test_neuron_descent_and_sequence_elements(self):
+        neuron = validate({'elements': [{'type': 'neuron', 'x': 960, 'y': 540, 'inputs': [2, 1, 3], 'weights': [.5, -1, .25],
+                                         'bias': .5, 'activation': 'relu'}]}, ['One.'])['elements'][0]
+        self.assertEqual((neuron['products'], neuron['sum'], neuron['output']), ([1, -1, .75], 1.25, 1.25))
+        sigmoid = validate({'elements': [{'type': 'neuron', 'x': 960, 'y': 540, 'inputs': [0], 'weights': [1], 'activation': 'sigmoid'}]}, ['One.'])['elements'][0]
+        self.assertEqual(sigmoid['output'], .5)
+        plot = self.plot | {'xRange': [-4, 4], 'yRange': [-4, 4]}
+        calm, wild = validate({'elements': [plot, {'type': 'descent', 'plot': 'p', 'center': [0, 0], 'origin': [3, 3], 'rate': .1, 'moves': 10},
+                                            {'type': 'descent', 'plot': 'p', 'center': [0, 0], 'origin': [3, 3], 'scale': [1, 3], 'rate': .3, 'moves': 6}]}, ['One.'])['elements'][1:]
+        losses = [s[2] for s in calm['path']]
+        self.assertEqual(losses, sorted(losses, reverse=True), 'a small learning rate always goes downhill')
+        self.assertLess(losses[-1], losses[0] / 10)
+        ys = [s[1] for s in wild['path']]
+        self.assertTrue(any(a * b < 0 for a, b in zip(ys, ys[1:])), 'a large learning rate overshoots across the valley')
+        flow = validate({'elements': [{'type': 'network', 'x': 960, 'y': 540, 'w': 600, 'h': 300, 'layers': [2, 2],
+                                       'flow': {'at': 0, 'direction': 'backward'}}]}, ['One.'])['elements'][0]['flow']
+        self.assertEqual(flow['direction'], 'backward')
+        for bad, message in [({'type': 'neuron', 'x': 960, 'y': 540, 'inputs': [1, 2], 'weights': [1]}, 'one weight per input'),
+                             ({'type': 'attention', 'x': 100, 'y': 700, 'w': 1200, 'tokens': ['a', 'b'], 'focus': 5, 'weights': [.5, .5]}, 'focus'),
+                             ({'type': 'denoise', 'x': 100, 'y': 100, 'image': [[0, 2], [1, 1]]}, 'brightness'),
+                             ({'type': 'rnn', 'x': 100, 'y': 500, 'w': 1200, 'tokens': ['a'], 'unit': 'CNN'}, 'RNN, LSTM or GRU')]:
+            with self.assertRaisesRegex(CanvasError, message):
+                validate({'elements': [bad]}, ['One.'])
+
+    def test_the_neuron_descent_sequence_example_is_valid(self):
+        from backend.services.director import script_to_video, sentences
+        narration, specs, errors = extract((ROOT / 'data/examples/dl-neuron-descent-sequence-visual.txt').read_text(encoding='utf-8'))
+        self.assertEqual(errors, [])
+        video = script_to_video('Deep learning 2', narration, keep_paragraphs=True)
+        for scene, spec in zip(video.scenes, specs):
+            validate(spec, sentences(scene.narration))
+
     def test_the_trees_clusters_and_folds_example_is_valid(self):
         from backend.services.director import script_to_video, sentences
         narration, specs, errors = extract((ROOT / 'data/examples/ml-trees-clusters-folds-visual.txt').read_text(encoding='utf-8'))
@@ -211,6 +243,22 @@ class MachineLearningVisualTests(unittest.TestCase):
 
 
 class LayoutCheckTests(unittest.TestCase):
+    def test_tidy_moves_the_later_element_clear_and_keeps_it_on_screen(self):
+        from backend.services.canvas import layout_issues, tidy
+        spec = validate({'elements': [{'type': 'network', 'x': 960, 'y': 560, 'w': 1200, 'h': 520, 'layers': [3, 2], 'at': 0},
+                                      {'type': 'pill', 'id': 'tag', 'x': 1640, 'y': 300, 'text': 'prediction', 'at': 1},
+                                      {'type': 'arrow', 'from': 'tag', 'to': [1500, 600], 'at': 1}]}, ['One.', 'Two.'])
+        spec, notes = tidy(spec)
+        self.assertEqual(layout_issues(spec), [])
+        self.assertEqual(len(notes), 1)
+        self.assertIn('pill "prediction"', notes[0])
+        self.assertEqual(spec['elements'][0]['x'], 960, 'the earlier, larger element stays put')
+        # Nowhere to go: two full-stage boxes stay where they are and are still reported.
+        crowded, notes = tidy(validate({'elements': [{'type': 'box', 'x': 960, 'y': 540, 'w': 1700, 'h': 700, 'text': 'A', 'at': 0},
+                                                     {'type': 'box', 'x': 960, 'y': 540, 'w': 1600, 'h': 650, 'text': 'B', 'at': 1}]}, ['One.', 'Two.']))
+        self.assertEqual(notes, [])
+        self.assertTrue(layout_issues(crowded))
+
     def issues(self, *elements):
         from backend.services.canvas import layout_issues
         return layout_issues(validate({'elements': list(elements)}, ['One.', 'Two.']))

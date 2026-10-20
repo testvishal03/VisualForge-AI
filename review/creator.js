@@ -51,6 +51,12 @@ function renderScriptCheck(r){
     list.append(li);
   }
   if(r.issues.length)box.append(list);
+  if(r.layout_fixes?.length){
+    // Overlaps the studio moves apart by itself when the video is made: listed so nothing surprises.
+    const fixed=element('ul',undefined,'check-layout-fixes');
+    for(const f of r.layout_fixes){const li=element('li');li.append(element('span',`Scene ${f.scene}`,'check-scene'),document.createTextNode(f.message));fixed.append(li);}
+    box.append(element('p','Layout fixed automatically:','check-highlights'),fixed);
+  }
   const fixes=r.issues.filter(i=>i.fix).map(i=>i.fix);
   if(fixes.length>1){
     const all=element('button',`Apply all ${fixes.length} fixes`,'secondary check-fix');

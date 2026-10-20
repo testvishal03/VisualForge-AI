@@ -39,7 +39,7 @@ function renderEpisodeReview(){
   for(const [index,row] of report.scenes.entries()){
     const card=element('details',undefined,'episode-scene');
     const summary=element('summary');
-    if(row.thumbnail){const img=element('img');img.src=row.thumbnail;img.loading='lazy';img.alt=`Scene ${index+1}: ${row.title}`;summary.append(img);}
+    if(row.thumbnail){const img=element('img');img.src=row.thumbnail;img.loading='lazy';img.alt=`Scene ${index+1}: ${row.title}`;if(row.thumbnail_stale){img.title='From the last render: this scene changes when you generate again.';img.classList.add('stale');}summary.append(img);}
     else {const placeholder=element('span',String(index+1),'scene-placeholder');placeholder.setAttribute('aria-label','Thumbnail available after rendering this scene');summary.append(placeholder);}
     summary.append(element('strong',row.title),element('span',`${clock(row.start)} · ${Math.round(row.seconds)}s · ${row.form}${row.measured?'':' · estimated'}`));card.append(summary);
     card.append(element('p',row.narration));

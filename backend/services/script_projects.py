@@ -9,13 +9,14 @@ from backend.services.script_generator import write_json_atomic
 
 def attach_canvases(document, specs):
     """Validated scene visuals onto their scenes; a scene with its own visual skips AI planning."""
-    from backend.services.canvas import CanvasError, validate
+    from backend.services.canvas import CanvasError, tidy, validate
     from backend.services.director import sentences
     for number, (scene, spec) in enumerate(zip(document['scenes'], specs), 1):
         if spec is None:
             continue
         try:
-            scene['visual']['canvas'] = validate(spec, sentences(scene['narration']))
+            # Overlapping elements are nudged apart, so a slightly crowded design still renders cleanly.
+            scene['visual']['canvas'] = tidy(validate(spec, sentences(scene['narration'])))[0]
         except CanvasError as exc:
             raise ValueError(f'Scene {number} visual: {exc}') from exc
         scene['visual']['planned'] = True

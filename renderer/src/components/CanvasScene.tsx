@@ -198,13 +198,16 @@ function Element({e, p, t, byId}: {e: CanvasElement; p: number; t: number; byId:
     // A fixed pseudo-random weight per edge: thickness shows strength, colour shows sign.
     const weight = (l: number, k: number, j: number) => {const v = Math.sin(l*12.9898 + k*78.233 + j*37.719)*43758.5453; return (v - Math.floor(v))*2 - 1;};
     // Signal flow: a pulse leaves each layer in turn (0.5 s per layer), repeated if asked.
-    const HOP = .5, pass = layers.length*HOP + .3;
+    const HOP = .5, pass = layers.length*HOP + .3, back = e.flow?.direction === 'backward';
+    // Backward flow (backpropagation): red gradient pulses leave the output layer first and travel toward the input.
+    const order = (l: number) => back ? layers.length - 2 - l : l, litOrder = (l: number) => back ? layers.length - 1 - l : l;
     const hop = (l: number) => {
       if (!e.flow) return -1;
-      for (let r = e.flow.repeat - 1; r >= 0; r--) {const q = (t - e.flow.t - r*pass - l*HOP)/HOP; if (q >= 0 && q <= 1) return q;}
+      for (let r = e.flow.repeat - 1; r >= 0; r--) {const q = (t - e.flow.t - r*pass - order(l)*HOP)/HOP; if (q >= 0 && q <= 1) return back ? 1 - q : q;}
       return -1;
     };
-    const lit = (l: number) => e.flow ? Math.max(0, ...Array.from({length: e.flow.repeat}, (_, r) => 1 - Math.abs(t - e.flow!.t - r*pass - l*HOP)/.35)) : 0;
+    const lit = (l: number) => e.flow ? Math.max(0, ...Array.from({length: e.flow.repeat}, (_, r) => 1 - Math.abs(t - e.flow!.t - r*pass - litOrder(l)*HOP)/.35)) : 0;
+    const pulse = back ? COLORS.red : COLORS.yellow;
     return <g>
       {pos.slice(1).map((col, l) => col.map((b, k) => pos[l].map((a, j) => {
         const q = reveal(t, e.t + (l + 1)*.45 - .2, .4), w = weight(l, k, j);
@@ -214,14 +217,144 @@ function Element({e, p, t, byId}: {e: CanvasElement; p: number; t: number; byId:
       {pos.slice(1).map((col, l) => {
         const q = hop(l);
         return q < 0 ? null : col.map((b, k) => pos[l].map((a, j) => <circle key={`f${l}-${k}-${j}`} cx={a[0] + (b[0] - a[0])*q} cy={a[1] + (b[1] - a[1])*q} r={7}
-          fill={COLORS.yellow} opacity={.9*Math.sin(q*Math.PI) + .1}/>));
+          fill={pulse} opacity={.9*Math.sin(q*Math.PI) + .1}/>));
       })}
       {pos.map((col, l) => col.map(([cx, cy], k) => {
         const q = layerP(l), glow = lit(l);
-        return q > 0 ? <circle key={`${l}-${k}`} cx={cx} cy={cy} r={24*(.5 + .5*q)*(1 + .15*glow)} fill={glow > 0 ? `${COLORS.yellow}${Math.round(glow*160).toString(16).padStart(2, '0')}` : PANEL}
-          stroke={glow > .3 ? COLORS.yellow : l === 0 ? COLORS.cyan : l === layers.length - 1 ? COLORS.pink : ink} strokeWidth={5} opacity={q}/> : null;
+        return q > 0 ? <circle key={`${l}-${k}`} cx={cx} cy={cy} r={24*(.5 + .5*q)*(1 + .15*glow)} fill={glow > 0 ? `${pulse}${Math.round(glow*160).toString(16).padStart(2, '0')}` : PANEL}
+          stroke={glow > .3 ? pulse : l === 0 ? COLORS.cyan : l === layers.length - 1 ? COLORS.pink : ink} strokeWidth={5} opacity={q}/> : null;
       }))}
       {(e.labels ?? []).map((label, l) => pos[l] && <text key={`t${l}`} x={pos[l][0][0]} y={y0 + h + 50} textAnchor="middle" fontSize={28} fontWeight={600} fill={COLORS.muted} opacity={layerP(l)}>{label}</text>)}
+    </g>;
+  }
+  if (e.type === 'neuron') {
+    // Inputs, then each input x weight in turn, then the sum with bias, the activation and the output.
+    const inputs = e.inputs ?? [], weights = (e.weights as number[]) ?? [], n = inputs.length, S = e.step ?? .7;
+    const num = (v: number) => (Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.?0+$/, '') || '0';
+    const ix = x - 430, sx = x - 40, ax = x + 190, ox = x + 430, gap = Math.min(150, 400/Math.max(1, n - 1));
+    const iy = (i: number) => y + (i - (n - 1)/2)*gap;
+    const at = (k: number) => e.t + S*k, sumAt = at(n + 1), actAt = at(n + 2), outAt = at(n + 3);
+    const ink = color(e.color, 'yellow'), q0 = reveal(t, e.t, .4);
+    const product = (i: number) => reveal(t, at(1 + i), .35);
+    const curve = (kind?: string) => {
+      const pts = Array.from({length: 21}, (_, k) => {const z = -2 + k*.2;
+        const v = kind === 'sigmoid' ? 1/(1 + Math.exp(-3*z)) : kind === 'tanh' ? (Math.tanh(z) + 1)/2 : kind === 'step' ? (z >= 0 ? 1 : 0) : kind === 'linear' ? (z + 2)/4 : Math.max(0, z)/2;
+        return `${k ? 'L' : 'M'}${ax - 50 + k*5} ${y + 22 - v*44}`;});
+      return pts.join('');
+    };
+    return <g>
+      {inputs.map((v, i) => {
+        // Labels sit near the input end of each arrow, where the arrows are still apart (they converge on the sum).
+        const q = product(i), [x1, y1] = [ix + 40, iy(i)], [x2, y2] = [sx - 80, y], mx = x1 + (x2 - x1)*.36, my = y1 + (y2 - y1)*.36;
+        return <g key={`i${i}`} opacity={q0}>
+          <path d={`M${x1} ${y1}L${x2} ${y2}`} stroke={q > 0 ? COLORS.purple : COLORS.line} strokeWidth={2 + 6*Math.min(1, Math.abs(weights[i] ?? 0))} opacity={.5 + .5*q}/>
+          <circle cx={ix} cy={iy(i)} r={36} fill={PANEL} stroke={COLORS.cyan} strokeWidth={5}/>
+          <text x={ix} y={iy(i)} textAnchor="middle" dominantBaseline="central" fontSize={26} fontWeight={800} fill="#ffffff">{num(v)}</text>
+          {e.labels?.[i] && <text x={ix - 50} y={iy(i)} textAnchor="end" dominantBaseline="central" fontSize={24} fontWeight={600} fill={COLORS.muted}>{e.labels[i]}</text>}
+          {/* One label per arrow: the weight, replaced by the product once it is computed. */}
+          <text x={mx} y={my - 14} textAnchor="middle" fontSize={24} fontWeight={700} fill={q > .5 ? ink : COLORS.purple}>
+            {q > .5 ? `${num(v)} × ${num(weights[i] ?? 0)} = ${num(e.products?.[i] ?? 0)}` : `w = ${num(weights[i] ?? 0)}`}
+          </text>
+        </g>;
+      })}
+      {reveal(t, e.t + .3, .4) > 0 && <g opacity={reveal(t, e.t + .3, .4)}>
+        <rect x={sx - 80} y={y - 60} width={160} height={120} rx={18} fill={PANEL} stroke={reveal(t, sumAt, .3) > 0 ? ink : COLORS.line} strokeWidth={5}/>
+        <text x={sx} y={y - 22} textAnchor="middle" fontSize={34} fontWeight={800} fill="#ffffff">Σ</text>
+        <text x={sx} y={y + 24} textAnchor="middle" fontSize={26} fontWeight={800} fill={ink} opacity={reveal(t, sumAt, .3)}>{num((e.sum ?? 0)*reveal(t, sumAt, .6))}</text>
+        <text x={sx} y={y + 92} textAnchor="middle" fontSize={22} fontWeight={600} fill={COLORS.muted}>{`+ bias ${num(e.bias ?? 0)}`}</text>
+        <path d={`M${sx + 84} ${y}L${ax - 88} ${y}`} stroke={reveal(t, actAt, .3) > 0 ? ink : COLORS.line} strokeWidth={4}/>
+        <rect x={ax - 84} y={y - 60} width={168} height={120} rx={18} fill={PANEL} stroke={reveal(t, actAt, .3) > 0 ? COLORS.pink : COLORS.line} strokeWidth={5}/>
+        <path d={curve(e.activation)} fill="none" stroke={COLORS.pink} strokeWidth={4} strokeLinecap="round"/>
+        <text x={ax} y={y + 92} textAnchor="middle" fontSize={22} fontWeight={600} fill={COLORS.muted}>{e.activation ?? 'relu'}</text>
+        <path d={`M${ax + 88} ${y}L${ox - 50} ${y}`} stroke={reveal(t, outAt, .3) > 0 ? COLORS.pink : COLORS.line} strokeWidth={4}/>
+        <circle cx={ox} cy={y} r={46} fill={PANEL} stroke={COLORS.pink} strokeWidth={6}/>
+        <text x={ox} y={y} textAnchor="middle" dominantBaseline="central" fontSize={28} fontWeight={800} fill="#ffffff" opacity={reveal(t, outAt, .3)}>{num(e.output ?? 0)}</text>
+        <text x={ox} y={y + 80} textAnchor="middle" fontSize={22} fontWeight={600} fill={COLORS.muted}>output</text>
+      </g>}
+    </g>;
+  }
+  if (e.type === 'descent' && plot) {
+    // Contour rings of the loss bowl a(x-cx)^2 + b(y-cy)^2, and the ball stepping along the computed path.
+    const [cx, cy] = e.center ?? [0, 0], [a, b] = e.scale ?? [1, 1], path = e.path ?? [], S = e.step ?? .5;
+    const [px0, py0] = map(cx, cy), levels = [36, 25, 16, 9, 4, 1];
+    const done = Math.max(0, Math.min(path.length - 1, (t - e.t - .5)/S)), i = Math.floor(done), f = done - i;
+    const here = path[i] && path[Math.min(path.length - 1, i + 1)] ? [path[i][0] + (path[Math.min(path.length - 1, i + 1)][0] - path[i][0])*f, path[i][1] + (path[Math.min(path.length - 1, i + 1)][1] - path[i][1])*f] : [cx, cy];
+    const [hx, hy] = map(here[0], here[1]), ink = color(e.color, 'yellow');
+    return <g clipPath={clip} opacity={p}>
+      {levels.map((L, k) => {
+        const [rx] = map(cx + Math.sqrt(L/a), cy), [, ry] = map(cx, cy + Math.sqrt(L/b));
+        return <ellipse key={k} cx={px0} cy={py0} rx={Math.abs(rx - px0)} ry={Math.abs(ry - py0)} fill={COLORS.red} fillOpacity={.05 + k*.035} stroke={COLORS.red} strokeOpacity={.35} strokeWidth={2}/>;
+      })}
+      <circle cx={px0} cy={py0} r={8} fill={COLORS.green}/>
+      {path.slice(0, i + 1).map((s, k) => {const [qx, qy] = map(s[0], s[1]); return <circle key={k} cx={qx} cy={qy} r={7} fill={ink} opacity={.6}/>;})}
+      <path d={path.slice(0, i + 1).map((s, k) => {const [qx, qy] = map(s[0], s[1]); return `${k ? 'L' : 'M'}${qx} ${qy}`;}).join('') + `L${hx} ${hy}`} fill="none" stroke={ink} strokeWidth={4} strokeDasharray="10 8"/>
+      <circle cx={hx} cy={hy} r={20} fill={ink} stroke={BG} strokeWidth={4}/>
+      {path[i] && <text x={hx + 30} y={hy - 28} fontSize={26} fontWeight={800} fill={ink}>{`loss ${(a*(here[0] - cx)**2 + b*(here[1] - cy)**2).toFixed(1)}`}</text>}
+    </g>;
+  }
+  if (e.type === 'rnn') {
+    // The same cell repeated over the sequence; each step reads a token and passes the hidden state right.
+    const tokens = e.tokens ?? [], n = tokens.length, w = e.w ?? 1200, slot = w/n, S = e.step ?? .8, ink = color(e.color, 'yellow');
+    const cellAt = (i: number) => e.t + .4 + i*S;
+    return <g opacity={p}>
+      {tokens.map((tok, i) => {
+        const cx = x + slot*(i + .5), on = reveal(t, cellAt(i), .35), next = reveal(t, cellAt(i) + S*.45, S*.5);
+        return <g key={i}>
+          <rect x={cx - 70} y={y + 110} width={140} height={56} rx={28} fill={on > 0 ? `${COLORS.cyan}33` : PANEL} stroke={COLORS.cyan} strokeWidth={3}/>
+          <text x={cx} y={y + 138} textAnchor="middle" dominantBaseline="central" fontSize={26} fontWeight={700} fill="#ffffff">{tok}</text>
+          <path d={`M${cx} ${y + 106}L${cx} ${y + 56}`} stroke={on > 0 ? COLORS.cyan : COLORS.line} strokeWidth={4}/>
+          <rect x={cx - 80} y={y - 50} width={160} height={100} rx={16} fill={on > 0 ? `${ink}22` : PANEL} stroke={on > 0 ? ink : COLORS.line} strokeWidth={5}/>
+          <text x={cx} y={y} textAnchor="middle" dominantBaseline="central" fontSize={28} fontWeight={800} fill={on > 0 ? ink : COLORS.muted}>{e.unit ?? 'RNN'}</text>
+          {i < n - 1 && <g>
+            <path d={`M${cx + 82} ${y}L${cx + slot - 84} ${y}`} stroke={next > 0 ? COLORS.purple : COLORS.line} strokeWidth={4}/>
+            {next > 0 && next < 1 && <g transform={`translate(${cx + 82 + (slot - 166)*next} ${y})`}><circle r={20} fill={COLORS.purple}/><text textAnchor="middle" dominantBaseline="central" fontSize={20} fontWeight={800} fill={BG}>h</text></g>}
+          </g>}
+          {e.outputs?.[i] && <g opacity={reveal(t, cellAt(i) + .25, .35)}>
+            <path d={`M${cx} ${y - 54}L${cx} ${y - 120}`} stroke={COLORS.pink} strokeWidth={4}/>
+            <rect x={cx - 70} y={y - 186} width={140} height={56} rx={28} fill={`${COLORS.pink}33`} stroke={COLORS.pink} strokeWidth={3}/>
+            <text x={cx} y={y - 158} textAnchor="middle" dominantBaseline="central" fontSize={26} fontWeight={700} fill="#ffffff">{e.outputs[i]}</text>
+          </g>}
+        </g>;
+      })}
+    </g>;
+  }
+  if (e.type === 'attention') {
+    // One token looks at every token; arc thickness and label are its attention weight.
+    const tokens = e.tokens ?? [], n = tokens.length, w = e.w ?? 1200, slot = w/n, S = e.step ?? .3, focus = e.focus ?? 0;
+    const weights = (e.weights as number[]) ?? [], top = Math.max(...weights, 1e-9), ink = color(e.color, 'yellow');
+    const cx = (i: number) => x + slot*(i + .5);
+    const order = weights.map((_, i) => i).sort((i, j) => weights[i] - weights[j]);
+    return <g opacity={p}>
+      {order.map((i, k) => {
+        const q = reveal(t, e.t + .5 + k*S, .5), share = weights[i]/top, x1 = cx(focus), x2 = cx(i);
+        // Other tokens get an arc; the token's attention to itself is a small loop underneath, clear of the arcs.
+        const self = i === focus, lift = 60 + Math.abs(x2 - x1)*.35, mid = (x1 + x2)/2;
+        const d = self ? `M${x1 - 34} ${y + 32}C${x1 - 60} ${y + 110} ${x1 + 60} ${y + 110} ${x1 + 34} ${y + 32}` : `M${x1} ${y - 34}Q${mid} ${y - 34 - lift*2} ${x2} ${y - 34}`;
+        return q > 0 ? <g key={i}>
+          <path d={d} fill="none" stroke={ink} strokeWidth={2 + 14*share} strokeLinecap="round" opacity={(.25 + .75*share)*q} pathLength={1} strokeDasharray="1" strokeDashoffset={1 - q}/>
+          <text x={self ? x1 + 70 : mid} y={self ? y + 104 : y - 34 - lift - 12} textAnchor={self ? 'start' : 'middle'} fontSize={24} fontWeight={800} fill={ink} opacity={q}>{weights[i].toFixed(2)}</text>
+        </g> : null;
+      })}
+      {tokens.map((tok, i) => <g key={`t${i}`}>
+        <rect x={cx(i) - 80} y={y - 30} width={160} height={60} rx={30} fill={i === focus ? COLORS.pink : PANEL} stroke={i === focus ? COLORS.pink : COLORS.cyan} strokeWidth={3}/>
+        <text x={cx(i)} y={y} textAnchor="middle" dominantBaseline="central" fontSize={28} fontWeight={800} fill={i === focus ? BG : '#ffffff'}>{tok}</text>
+      </g>)}
+    </g>;
+  }
+  if (e.type === 'denoise') {
+    // Each stage mixes less noise into the picture; a fixed per-cell noise keeps renders identical.
+    const img = e.image ?? [[0]], c = e.cell ?? 40, stages = e.stages ?? 5, S = e.step ?? .8, ink = color(e.color, 'cyan');
+    const noise = (r: number, k: number, s: number) => {const v = Math.sin(r*91.7 + k*47.3 + s*13.1)*43758.5453; return v - Math.floor(v);};
+    const progress = Math.max(0, Math.min(stages - 1, (t - e.t - .3)/S)), s0 = Math.floor(progress), f = progress - s0;
+    const level = (r: number, k: number, s: number) => {const mix = s/(stages - 1); return img[r][k]*mix + noise(r, k, s)*(1 - mix);};
+    return <g opacity={p}>
+      {img.map((row, r) => row.map((_, k) => {
+        const v = level(r, k, s0) + (level(r, k, Math.min(stages - 1, s0 + 1)) - level(r, k, s0))*f;
+        return <rect key={`${r}-${k}`} x={x + k*c + 1} y={y + r*c + 1} width={c - 2} height={c - 2} rx={Math.min(6, c*.15)} fill={ink} fillOpacity={.06 + .9*v}/>;
+      }))}
+      <text x={x + img[0].length*c/2} y={y + img.length*c + 36} textAnchor="middle" fontSize={26} fontWeight={700} fill={COLORS.muted}>
+        {progress >= stages - 1 ? 'Denoised' : `Denoising: step ${s0 + 1} of ${stages - 1}`}
+      </text>
     </g>;
   }
   if (e.type === 'grid') {

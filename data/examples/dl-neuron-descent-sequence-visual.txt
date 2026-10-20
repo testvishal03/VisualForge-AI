@@ -1,0 +1,60 @@
+A single neuron multiplies each input by its weight and adds the results together. Here, two times one half, plus one times minus one, plus three times one quarter, plus a bias of one half, makes one point two five. ReLU lets that positive value through, so the neuron fires one point two five.
+
+```visual
+{"elements": [
+  {"type": "headline", "text": "One artificial neuron", "at": 0},
+  {"type": "neuron", "x": 960, "y": 580, "at": 0, "delay": 0.5, "step": 0.9, "inputs": [2, 1, 3], "weights": [0.5, -1, 0.25],
+   "bias": 0.5, "activation": "relu", "labels": ["x1", "x2", "x3"]}
+]}
+```
+
+Gradient descent finds the lowest loss by taking small steps downhill. Each step moves against the slope, scaled by the learning rate. Step after step, the ball settles at the bottom of the bowl.
+
+```visual
+{"elements": [
+  {"type": "headline", "text": "Gradient descent", "at": 0},
+  {"type": "plot", "id": "loss", "x": 960, "y": 590, "w": 1100, "h": 580, "xRange": [-4, 4], "yRange": [-3, 3], "xLabel": "weight 1", "yLabel": "weight 2", "grid": false, "at": 0},
+  {"type": "descent", "plot": "loss", "center": [0, 0], "origin": [-3.2, 2.4], "scale": [1, 2], "rate": 0.15, "moves": 10, "step": 0.6, "at": 1}
+]}
+```
+
+Backpropagation runs the network in reverse. First the signal flows forward to a prediction. Then the error flows backward, layer by layer, telling every weight how to change.
+
+```visual
+{"elements": [
+  {"type": "headline", "text": "Forward, then backward", "at": 0},
+  {"type": "network", "x": 960, "y": 590, "w": 1200, "h": 480, "layers": [3, 4, 4, 2], "labels": ["Input", "Hidden", "Hidden", "Output"],
+   "weights": true, "at": 0, "flow": {"at": 1}},
+  {"type": "network", "id": "back", "x": 960, "y": 590, "w": 1200, "h": 480, "layers": [3, 4, 4, 2], "weights": true, "at": 2, "flow": {"at": 2, "direction": "backward"}},
+  {"type": "pill", "x": 1700, "y": 330, "text": "error", "color": "red", "at": 2}
+]}
+```
+
+A recurrent network reads a sentence one word at a time. The same cell runs at every step and passes a hidden state to the next one. That hidden state is the network's memory of everything it has read so far.
+
+```visual
+{"elements": [
+  {"type": "headline", "text": "A recurrent network, unrolled", "at": 0},
+  {"type": "rnn", "x": 210, "y": 560, "w": 1500, "tokens": ["The", "cat", "sat", "down"], "unit": "LSTM", "step": 1.0, "at": 1}
+]}
+```
+
+Attention lets a word look at every other word at once. When the model reads sat, most of its attention goes to cat, the one doing the sitting.
+
+```visual
+{"elements": [
+  {"type": "headline", "text": "Attention", "at": 0},
+  {"type": "attention", "x": 260, "y": 720, "w": 1400, "tokens": ["The", "cat", "sat", "down"], "focus": 2, "weights": [0.05, 0.65, 0.2, 0.1], "at": 0, "delay": 0.5},
+  {"type": "pill", "x": 1500, "y": 880, "text": "sat looks at cat", "color": "pink", "at": 1}
+]}
+```
+
+A diffusion model starts from pure noise. At each step it removes a little noise, and a picture slowly appears.
+
+```visual
+{"elements": [
+  {"type": "headline", "text": "From noise to a picture", "at": 0},
+  {"type": "denoise", "x": 744, "y": 320, "cell": 54, "stages": 6, "step": 0.8, "at": 0, "delay": 0.6,
+   "image": [[0,0,0,1,1,0,0,0],[0,0,1,1,1,1,0,0],[0,1,1,0,0,1,1,0],[1,1,0,0,0,0,1,1],[1,1,1,1,1,1,1,1],[1,1,0,0,0,0,1,1],[1,1,0,0,0,0,1,1],[1,1,0,0,0,0,1,1]]}
+]}
+```
