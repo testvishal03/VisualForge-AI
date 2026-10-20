@@ -65,7 +65,19 @@ class FakeGoogle:
             raise HTTPError(url, 403, 'Forbidden', headers(Content_Type='application/json'),
                             io.BytesIO(json.dumps({'error': {'message': 'The user is not allowed to set custom thumbnails'}}).encode()))
         if '/playlists?' in url and method == 'GET':
-            return Response(body={'items': [{'id': 'PL1', 'snippet': {'title': 'Machine Learning'}}]})
+            return Response(body={'items': [{'id': 'PL1', 'snippet': {'title': 'Machine Learning'}, 'contentDetails': {'itemCount': 4},
+                                             'status': {'privacyStatus': 'public'}}]})
+        if url.startswith(f'{yt.API}/videos?part=snippet,status') and method == 'PUT':
+            self.updated = json.loads(request.data)
+            return Response(body={'id': self.updated['id'], 'status': {'privacyStatus': self.updated['status']['privacyStatus']}})
+        if url.startswith(f'{yt.API}/videos?id=') and method == 'DELETE':
+            self.deleted = url.split('=')[-1]
+            return Response(204)
+        if url.startswith(f'{yt.API}/videos?part=snippet,status,statistics'):
+            ids = url.split('&id=')[1].split(',')
+            return Response(body={'items': [{'id': i, 'snippet': {'title': f'Live {i}', 'description': 'd', 'tags': ['t']},
+                                             'status': {'privacyStatus': 'private', 'publishAt': '2030-01-01T10:00:00Z', 'uploadStatus': 'processed'},
+                                             'statistics': {'viewCount': '12'}} for i in ids if i != 'gone']})
         if '/captions?' in url:
             self.caption_upload = request.data
             return Response(body={'id': 'caption'})
@@ -120,6 +132,41 @@ class YouTubeTests(unittest.TestCase):
         self.assertIn('has not been used', self.youtube.status()['channel_error'], 'asked again only after a minute')
         self.youtube.channel_checked = 0
         self.assertEqual(self.youtube.status()['channel']['title'], 'My Channel')
+
+    def test_schedule_and_status(self):
+        from datetime import datetime, timedelta, timezone
+        soon = (datetime.now(timezone.utc) + timedelta(days=2)).replace(microsecond=0)
+        self.assertEqual(yt.schedule(soon.isoformat()), soon.strftime('%Y-%m-%dT%H:%M:%SZ'))
+        self.assertIsNone(yt.schedule(None))
+        for bad in ((datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat(), '2020-01-01T00:00:00Z', 'tomorrow', '2030-01-01T10:00:00'):
+            with self.assertRaises(ValueError):
+                yt.schedule(bad)
+        self.assertEqual(yt.video_status('public', '2030-01-01T10:00:00Z'),
+                         {'privacyStatus': 'private', 'selfDeclaredMadeForKids': False, 'embeddable': True, 'publishAt': '2030-01-01T10:00:00Z'})
+
+    def test_playlists_and_managing_uploaded_videos(self):
+        self.connect()
+        self.assertEqual(self.youtube.playlists(), [{'id': 'PL1', 'title': 'Machine Learning', 'count': 4, 'privacy': 'public'}])
+        folder = self.root/'project'
+        folder.mkdir()
+        (folder/'youtube.json').write_text(json.dumps({'video_id': 'vid1', 'title': 'Old', 'privacy': 'public', 'url': 'u',
+                                                       'shorts': [{'video_id': 'vid2', 'title': 'S', 'privacy': 'public'}, {'video_id': 'gone', 'title': 'G'}]}))
+        from datetime import datetime, timedelta, timezone
+        when = (datetime.now(timezone.utc) + timedelta(days=3)).strftime('%Y-%m-%dT%H:%M:%SZ')
+        record = yt.manage(self.youtube, folder, 'vid1', 'update', {'title': 'New title', 'description': 'About', 'tags': ['ml'],
+                                                                    'privacy': 'public', 'publish_at': when})
+        self.assertEqual(self.google.updated['status']['publishAt'], when)
+        self.assertEqual((record['title'], record['privacy'], record['publish_at']), ('New title', 'private', when))
+        record = yt.manage(self.youtube, folder, 'vid2', 'refresh')
+        self.assertEqual(record['shorts'][0]['views'], 12)
+        self.assertTrue(record['shorts'][1]['missing'], 'deleted in YouTube Studio')
+        record = yt.manage(self.youtube, folder, 'vid2', 'delete')
+        self.assertEqual(self.google.deleted, 'vid2')
+        self.assertEqual([s['video_id'] for s in record['shorts']], ['gone'])
+        self.assertEqual(yt.uploaded(folder)['shorts'], record['shorts'])
+        with self.assertRaisesRegex(ValueError, 'does not belong'):
+            yt.manage(self.youtube, folder, 'someone-else', 'delete')
+        self.assertEqual(yt.details(self.youtube, folder, 'vid1')['title'], 'Live vid1')
 
     def test_expired_access_token_is_refreshed(self):
         self.connect()
