@@ -576,6 +576,7 @@ class EditorJobs:
         result['motion_urls'] = {}
         result['audio'] = {}
         result['preview_urls'] = {}
+        result['previous_preview_urls'] = {}
         voice, lexicon = self.voice(project['id']), self.lexicon(project['id'])
         for scene in project['document']['scenes']:
             uid = scene['uid']
@@ -585,6 +586,9 @@ class EditorJobs:
             record = project['previews'].get(uid)
             if self.artifact_ready(project, record, uid):
                 result['preview_urls'][uid] = f"/media/{project['id']}/preview/{uid}?v={record['key']}"
+            elif record and self.artifact_intact(project, record):
+                # Out of date after an edit or a settings change, but still a useful picture of the scene.
+                result['previous_preview_urls'][uid] = f"/media/{project['id']}/preview/{uid}?previous=1&v={record['key']}"
             clip = project.get('motion_previews',{}).get(uid)
             if self.artifact_ready(project,clip,uid):
                 result['motion_urls'][uid] = f"/media/{project['id']}/motion/{uid}?v={clip['key']}"

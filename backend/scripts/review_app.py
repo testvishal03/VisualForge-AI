@@ -286,7 +286,8 @@ def make_server(port=8765, root=ROOT, directory=None):
                             raise FileNotFoundError('Scene animation needs regeneration')
                         record = project['motion_previews'][match[3]]
                     elif match[2] == 'preview':
-                        if match[3] not in ready['preview_urls']:
+                        previous = 'previous=1' in urlsplit(self.path).query.split('&')
+                        if match[3] not in ready['previous_preview_urls' if previous else 'preview_urls']:
                             raise FileNotFoundError('Preview needs regeneration')
                         record = project['previews'][match[3]]
                     else:

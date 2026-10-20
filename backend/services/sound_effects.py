@@ -25,6 +25,7 @@ SOUND = {
     'cross': 'thud', 'stamp': 'stamp', 'arrow': 'whoosh', 'mover': 'whoosh', 'curve': 'whoosh', 'line': 'whoosh',
     'table': 'tick', 'tree': 'pop', 'folds': 'tick', 'network': 'pop', 'counter': 'tick', 'plot': 'whoosh',
     'headline': 'whoosh', 'points': 'tick', 'clusters': 'tick', 'dot': 'pop', 'grid': 'tick',
+    'neuron': 'pop', 'descent': 'tick', 'rnn': 'tick', 'attention': 'whoosh', 'denoise': 'whoosh',
 }
 
 

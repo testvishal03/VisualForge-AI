@@ -62,6 +62,16 @@ TYPES = {
     # A matrix or heatmap (an image, weights, attention): a "window" slides across it (convolution) and
     # "reveal" shows cells one by one in step with it (the output feature map).
     'grid': ({'x', 'y', 'rows'}, {'cell', 'heat', 'color', 'rowLabels', 'colLabels', 'highlight', 'window', 'reveal', 'decimals'}),
+    # One artificial neuron, computed: inputs x weights, plus bias, through an activation, to the output.
+    'neuron': ({'x', 'y', 'inputs', 'weights'}, {'bias', 'activation', 'labels', 'step', 'color'}),
+    # Gradient descent on a bowl-shaped loss: contour rings, and a ball stepping downhill (computed).
+    'descent': ({'plot', 'center', 'origin'}, {'scale', 'rate', 'moves', 'step', 'color'}),
+    # A recurrent network unrolled over a sequence: one cell per token, the hidden state carried along.
+    'rnn': ({'x', 'y', 'w', 'tokens'}, {'unit', 'outputs', 'step', 'color'}),
+    # Attention from one token to the others: arcs as thick as the attention weight.
+    'attention': ({'x', 'y', 'w', 'tokens', 'focus', 'weights'}, {'step', 'color'}),
+    # Diffusion: a pixel picture that emerges from noise over a few denoising steps.
+    'denoise': ({'x', 'y', 'image'}, {'cell', 'stages', 'step', 'color'}),
 }
 COMMON = {'id', 'type', 'at', 'delay', 'word', 'out', 'pulse', 'moveTo', 'dim', 'typing'}
 ML_KEYS = {'xRange', 'yRange', 'xLabel', 'yLabel', 'grid', 'plot', 'data', 'classes', 'stagger', 'shape', 'start', 'path',
@@ -69,6 +79,9 @@ ML_KEYS = {'xRange', 'yRange', 'xLabel', 'yLabel', 'grid', 'plot', 'data', 'clas
            'prefix', 'suffix', 'decimals', 'root', 'k', 'init', 'iterations', 'scores', 'cell', 'heat', 'rowLabels', 'colLabels', 'weights'}
 TIMED = {'trace', 'window', 'reveal', 'flow'}  # nested {"at": sentence, ...} actions, timed like moveTo
 MAX_TREE_NODES, MAX_TREE_DEPTH = 15, 4
+ML_KEYS |= {'inputs', 'bias', 'activation', 'center', 'origin', 'scale', 'rate', 'moves', 'tokens', 'unit', 'outputs', 'focus', 'image', 'stages', 'step'}
+ACTIVATIONS = {'relu': lambda z: max(0.0, z), 'sigmoid': lambda z: 1 / (1 + math.exp(-max(-60, min(60, z)))),
+               'tanh': math.tanh, 'step': lambda z: 1.0 if z >= 0 else 0.0, 'linear': lambda z: z}
 SAMPLES = 60  # points used to draw a curve given by a formula
 MAX_ELEMENTS = 40
 FENCE = re.compile(r'^```\s*visual\s*\n(.*?)\n```\s*$', re.S | re.M)
@@ -238,9 +251,56 @@ def _ml_value(key, value, where, element_type):
         return value
     if key == 'cell':
         return _number(value, 24, 160, f'{where} cell')
+    if key == 'weights' and element_type in ('neuron', 'attention'):
+        if not isinstance(value, list) or not 1 <= len(value) <= 8 or any(type(v) not in (int, float) or not math.isfinite(v) for v in value):
+            raise CanvasError(f'{where}: weights lists 1 to 8 numbers')
+        return list(value)
     if key in ('heat', 'weights'):
         if type(value) is not bool:
             raise CanvasError(f'{where}: {key} must be true or false')
+        return value
+    if key == 'inputs':
+        if not isinstance(value, list) or not 1 <= len(value) <= 5 or any(type(v) not in (int, float) or not math.isfinite(v) for v in value):
+            raise CanvasError(f'{where}: inputs lists 1 to 5 numbers')
+        return list(value)
+    if key in ('bias', 'rate'):
+        return _number(value, -1e6 if key == 'bias' else 0.001, 1e6 if key == 'bias' else 2, f'{where} {key}')
+    if key == 'activation':
+        if value not in ACTIVATIONS:
+            raise CanvasError(f'{where}: activation is one of {", ".join(ACTIVATIONS)}')
+        return value
+    if key in ('center', 'origin', 'scale'):
+        if not isinstance(value, list) or len(value) != 2 or any(type(v) not in (int, float) or not math.isfinite(v) for v in value):
+            raise CanvasError(f'{where}: {key} is [x, y]')
+        if key == 'scale' and any(v <= 0 for v in value):
+            raise CanvasError(f'{where}: scale values must be above 0 (how steep the bowl is along x and y)')
+        return list(value)
+    if key == 'moves':
+        if type(value) is not int or not 1 <= value <= 40:
+            raise CanvasError(f'{where}: moves must be 1 to 40')
+        return value
+    if key == 'step':
+        return _number(value, .1, 3, f'{where} step')
+    if key in ('tokens', 'outputs'):
+        if not isinstance(value, list) or not 1 <= len(value) <= 8:
+            raise CanvasError(f'{where}: {key} lists 1 to 8 short words')
+        return [_text(v, f'{where} {key[:-1]}', 14) for v in value]
+    if key == 'unit':
+        if value not in ('RNN', 'LSTM', 'GRU'):
+            raise CanvasError(f'{where}: unit is RNN, LSTM or GRU')
+        return value
+    if key == 'focus':
+        if type(value) is not int or value < 0:
+            raise CanvasError(f'{where}: focus is the index of the token that attends (from 0)')
+        return value
+    if key == 'image':
+        if not isinstance(value, list) or not 2 <= len(value) <= 16 or any(not isinstance(r, list) or len(r) != len(value[0]) or not 2 <= len(r) <= 16 for r in value) \
+                or any(type(c) not in (int, float) or not 0 <= c <= 1 for r in value for c in r):
+            raise CanvasError(f'{where}: image is 2 to 16 equal rows of brightness values from 0 to 1')
+        return [list(r) for r in value]
+    if key == 'stages':
+        if type(value) is not int or not 2 <= value <= 10:
+            raise CanvasError(f'{where}: stages must be 2 to 10')
         return value
     if key in ('rowLabels', 'colLabels'):
         if not isinstance(value, list) or len(value) > 12:
@@ -395,6 +455,31 @@ def _resolve_plots(clean):
             for key, count in (('rowLabels', height), ('colLabels', width)):
                 if key in row and len(row[key]) != count:
                     raise CanvasError(f'element {index}: {key} needs one label per ' + ('row' if key == 'rowLabels' else 'column'))
+        if row['type'] == 'neuron':
+            if len(row['inputs']) != len(row['weights']):
+                raise CanvasError(f'element {index}: a neuron needs one weight per input')
+            products = [x * w for x, w in zip(row['inputs'], row['weights'])]
+            total = sum(products) + row.get('bias', 0)
+            row['products'] = [round(v, 4) for v in products]
+            row['sum'] = round(total, 4)
+            row['output'] = round(ACTIVATIONS[row.get('activation', 'relu')](total), 4)
+        if row['type'] == 'descent':
+            # The path really follows the gradient of a(x-cx)^2 + b(y-cy)^2, so a large rate overshoots and zig-zags.
+            (cx, cy), (a, b), rate = row['center'], row.get('scale', [1, 1]), row.get('rate', .1)
+            x, y, path = row['origin'][0], row['origin'][1], []
+            for _ in range(row.get('moves', 12) + 1):
+                path.append([round(x, 4), round(y, 4), round(a * (x - cx) ** 2 + b * (y - cy) ** 2, 4)])
+                x, y = x - rate * 2 * a * (x - cx), y - rate * 2 * b * (y - cy)
+                if abs(x) > 1e6 or abs(y) > 1e6:
+                    break
+            row['path'] = path
+        if row['type'] == 'attention':
+            if len(row['weights']) != len(row['tokens']):
+                raise CanvasError(f'element {index}: attention needs one weight per token')
+            if row['focus'] >= len(row['tokens']):
+                raise CanvasError(f'element {index}: focus must be one of the tokens (0 to {len(row["tokens"]) - 1})')
+        if row['type'] == 'rnn' and 'outputs' in row and len(row['outputs']) != len(row['tokens']):
+            raise CanvasError(f'element {index}: rnn outputs needs one word per token')
         if row['type'] == 'folds' and 'scores' in row and len(row['scores']) != row.get('k', 5):
             raise CanvasError(f'element {index}: folds needs one score per fold (k = {row.get("k", 5)})')
         if row['type'] == 'table':
@@ -458,7 +543,7 @@ def validate(spec, sentences):
             if action not in element:
                 continue
             spec, allowed = element[action], {'window': {'at', 'delay', 'size', 'path', 'step'}, 'reveal': {'at', 'delay', 'step'},
-                                              'flow': {'at', 'delay', 'repeat'}}[action]
+                                              'flow': {'at', 'delay', 'repeat', 'direction'}}[action]
             owner = {'window': 'grid', 'reveal': 'grid', 'flow': 'network'}[action]
             if element['type'] != owner or not isinstance(spec, dict) or set(spec) - allowed or type(spec.get('at', 0)) is not int:
                 raise CanvasError(f'{where}: "{action}" is {{' + ', '.join(f'"{k}"' for k in sorted(allowed)) + f'}} on a {owner}')
@@ -470,6 +555,10 @@ def validate(spec, sentences):
                 if type(repeat) is not int or not 1 <= repeat <= 3:
                     raise CanvasError(f'{where}: flow repeat must be 1 to 3')
                 timing['repeat'] = repeat
+                direction = spec.get('direction', 'forward')
+                if direction not in ('forward', 'backward'):
+                    raise CanvasError(f'{where}: flow direction is forward or backward')
+                timing['direction'] = direction
             if action == 'window':
                 size, path = spec.get('size', [3, 3]), spec.get('path')
                 if not isinstance(size, list) or len(size) != 2 or any(type(n) is not int or not 1 <= n <= 6 for n in size):
@@ -574,7 +663,7 @@ CHAR = .56                    # average bold character width, as a share of the 
 TEXT_SIZES = {'title': 140, 'h2': 64, 'body': 34, 'small': 28}
 CAPTION_TOP = 945             # the caption bar starts here
 # Overlays meant to sit on other elements: connectors, data drawn on plots, and small badges.
-OVERLAYS = {'arrow', 'mover', 'line', 'points', 'curve', 'dot', 'segments', 'region', 'clusters'}
+OVERLAYS = {'arrow', 'mover', 'line', 'points', 'curve', 'dot', 'segments', 'region', 'clusters', 'descent'}
 BADGES = {'check', 'cross', 'icon'}
 
 
@@ -634,6 +723,13 @@ def bounds(row):
     if t == 'grid':
         cell, labels = row.get('cell', 72), 90 if row.get('rowLabels') else 0
         return x - labels, y - (44 if row.get('colLabels') else 0), x + len(row['rows'][0]) * cell, y + len(row['rows']) * cell
+    if t == 'neuron':
+        return x - 520, y - 230, x + 520, y + 230
+    if t in ('rnn', 'attention'):
+        return x, y - (230 if t == 'attention' else 250), x + row['w'], y + (120 if t == 'attention' else 190)
+    if t == 'denoise':
+        cell, size = row.get('cell', 40), len(row['image'])
+        return x, y, x + len(row['image'][0]) * cell, y + size * cell + 50
     if t == 'folds':
         k = row.get('k', 5)
         return x, y, x + row['w'], y + row.get('h', k * 74) + (70 if row.get('scores') else 0)
@@ -644,9 +740,8 @@ def _name(row):
     return f'{row["type"]} "{row["text"]}"' if row.get('text') else row['type'] + (f' "{row["id"]}"' if row.get('id') else '')
 
 
-def layout_issues(spec):
-    """Warnings about elements that collide, leave the frame or sit under the caption bar."""
-    rows = spec['elements']
+def _shown(rows):
+    """(row, footprint, first shown, last shown) for every element with a footprint."""
     shown = []
     for row in rows:
         box = bounds(row)
@@ -655,6 +750,32 @@ def layout_issues(spec):
         start = (row['at'], row.get('delay', 0))
         end = (row['out']['at'], row['out'].get('delay', 0)) if 'out' in row else (10**6, 0)
         shown.append((row, box, start, end))
+    return shown
+
+
+def _clash(a, ba, sa, ea, b, bb, sb, eb):
+    """True when two elements are on screen together and their footprints overlap for real."""
+    if ea <= sb or eb <= sa:
+        return False  # never on screen together
+    # One fading out as the other fades in, within the same sentence, is a hand-over, not a clash.
+    if ea[0] == sb[0] and 0 <= ea[1] - sb[1] < .6 or eb[0] == sa[0] and 0 <= eb[1] - sa[1] < .6:
+        return False
+    if {a['type'], b['type']} & BADGES or 'plot' in {a['type'], b['type']} and {a['type'], b['type']} & {'text', 'counter', 'pill', 'stamp', 'bubble'}:
+        return False  # badges and labels placed on a plot sit on other elements by design
+    if ba == bb:
+        return False  # the same footprint redrawn, e.g. to recolour a box
+    overlap_w, overlap_h = min(ba[2], bb[2]) - max(ba[0], bb[0]), min(ba[3], bb[3]) - max(ba[1], bb[1])
+    if overlap_w <= 12 or overlap_h <= 12:
+        return False
+    inside = lambda p, q: p[0] >= q[0] and p[1] >= q[1] and p[2] <= q[2] and p[3] <= q[3]
+    if a['type'] == 'ring' and inside(bb, ba) or b['type'] == 'ring' and inside(ba, bb):
+        return False  # a label inside a ring
+    return True
+
+
+def layout_issues(spec):
+    """Warnings about elements that collide, leave the frame or sit under the caption bar."""
+    shown = _shown(spec['elements'])
     issues = []
     for row, (x0, y0, x1, y1), _, _ in shown:
         if x0 < 0 or x1 > 1920 or y0 < 100:
@@ -663,22 +784,69 @@ def layout_issues(spec):
             issues.append(f'{_name(row)} reaches under the caption bar (keep it above y {CAPTION_TOP})')
     for i, (a, ba, sa, ea) in enumerate(shown):
         for b, bb, sb, eb in shown[i + 1:]:
-            if ea <= sb or eb <= sa:
-                continue  # never on screen together
-            # One fading out as the other fades in, within the same sentence, is a hand-over, not a clash.
-            if ea[0] == sb[0] and 0 <= ea[1] - sb[1] < .6 or eb[0] == sa[0] and 0 <= eb[1] - sa[1] < .6:
-                continue
-            if {a['type'], b['type']} & BADGES or 'plot' in {a['type'], b['type']} and {a['type'], b['type']} & {'text', 'counter', 'pill', 'stamp', 'bubble'}:
-                continue  # badges and labels placed on a plot sit on other elements by design
-            if ba == bb:
-                continue  # the same footprint redrawn, e.g. to recolour a box
-            overlap_w, overlap_h = min(ba[2], bb[2]) - max(ba[0], bb[0]), min(ba[3], bb[3]) - max(ba[1], bb[1])
-            if overlap_w > 12 and overlap_h > 12:
-                inside = lambda p, q: p[0] >= q[0] and p[1] >= q[1] and p[2] <= q[2] and p[3] <= q[3]
-                if a['type'] == 'ring' and inside(bb, ba) or b['type'] == 'ring' and inside(ba, bb):
-                    continue  # a label inside a ring
+            if _clash(a, ba, sa, ea, b, bb, sb, eb):
                 issues.append(f'{_name(a)} overlaps {_name(b)}')
     return issues
+
+
+# Elements tidy() may move: placed by x and y on the stage (not plotted, not headlines, not connectors).
+MOVABLE = {'box', 'pill', 'stamp', 'bubble', 'text', 'counter', 'check', 'cross', 'icon', 'ring', 'bar', 'table', 'grid', 'folds', 'denoise'}
+SAFE = (40, 130, 1880, CAPTION_TOP)  # where moved elements must stay: inside the frame and above the captions
+
+
+def tidy(spec):
+    """Move overlapping elements apart, keeping each as close to where it was written as possible.
+
+    For each clash the element that appears later (or, at the same moment, the smaller one) moves to the
+    nearest free spot inside the frame and above the captions, in steps of 20 px. Arrows and movers that
+    name it by id follow, since they connect to its new edge. Returns (spec, notes) with one note per move;
+    clashes with no free spot nearby are left for layout_issues to report.
+    """
+    rows = spec['elements']
+    notes = []
+    for _ in range(3):  # a move can uncover another clash; a few passes settle it
+        moved = False
+        shown = _shown(rows)
+        for i, (a, ba, sa, ea) in enumerate(shown):
+            for b, bb, sb, eb in shown[i + 1:]:
+                if not _clash(a, ba, sa, ea, b, bb, sb, eb):
+                    continue
+                area = lambda box: (box[2] - box[0]) * (box[3] - box[1])
+                order = sorted([(a, ba, sa), (b, bb, sb)], key=lambda r: (r[2], -area(r[1])), reverse=True)
+                for row, box, _ in order:
+                    if row['type'] not in MOVABLE or 'plot' in row or 'x' not in row or 'y' not in row or 'moveTo' in row:
+                        continue
+                    spot = _free_spot(row, box, rows)
+                    if spot:
+                        dx, dy = spot
+                        row['x'], row['y'] = row['x'] + dx, row['y'] + dy
+                        direction = ('down' if dy > 0 else 'up') if abs(dy) >= abs(dx) else ('right' if dx > 0 else 'left')
+                        other = b if row is a else a
+                        notes.append(f'moved {_name(row)} {round(max(abs(dx), abs(dy)))} px {direction} so it clears {_name(other)}')
+                        moved = True
+                        break
+                if moved:
+                    break
+            if moved:
+                break
+        if not moved:
+            break
+    return spec, notes
+
+
+def _free_spot(row, box, rows):
+    """The smallest (dx, dy) that clears every element shown with this one and stays in the safe area, or None."""
+    x0, y0, x1, y1 = box
+    for distance in range(20, 421, 20):
+        for dx, dy in ((0, distance), (0, -distance), (distance, 0), (-distance, 0)):
+            nb = (x0 + dx, y0 + dy, x1 + dx, y1 + dy)
+            if nb[0] < SAFE[0] or nb[1] < SAFE[1] or nb[2] > SAFE[2] or nb[3] > SAFE[3]:
+                continue
+            trial = {**row, 'x': row['x'] + dx, 'y': row['y'] + dy}
+            mine = (trial, nb, (row['at'], row.get('delay', 0)), (row['out']['at'], row['out'].get('delay', 0)) if 'out' in row else (10**6, 0))
+            if not any(_clash(*mine, other, ob, so, eo) for other, ob, so, eo in _shown([r for r in rows if r is not row])):
+                return dx, dy
+    return None
 
 
 def timed(spec, beats):

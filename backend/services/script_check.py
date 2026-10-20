@@ -176,7 +176,10 @@ def check(text, title=None):
         try:
             clean = validate_canvas(spec, sentences(scene.narration))
             drawn.add(number)
-            from backend.services.canvas import layout_issues
+            from backend.services.canvas import layout_issues, tidy
+            # Overlaps are moved apart automatically when the project is made; say what will move.
+            clean, moves = tidy(clean)
+            report.setdefault('layout_fixes', []).extend({'scene': number, 'message': move} for move in moves)
             for problem in layout_issues(clean):
                 issues.append(_issue('warning', f'Layout: {problem}. Ask Claude to move it, or adjust x and y in the visual block.', number))
         except CanvasError as exc:
