@@ -66,18 +66,27 @@ class Workspaces:
                     show_intro=True, show_outro=True, music=False,
                     topics=list(GENERATIVE_AI_TOPICS) if name.casefold().strip() == 'generative ai visualized' and kind == 'series' else [], current_topic='')
 
+    def _catalog(self):
+        """The saved catalog, written back only when old projects were adopted into it."""
+        catalog = self.read()
+        saved = json.loads(self.path.read_text(encoding='utf-8')) if self.path.exists() else None
+        if catalog != saved:
+            write_json_atomic(self.path, catalog)
+        return catalog
+
+    def _progress(self, w):
+        """A workspace with its review state: the video still in review, or the playlist's next topic."""
+        from backend.services.creator_workflow import accepted
+        w = copy.deepcopy(w)
+        projects = [self.store.load(pid) for pid in w['episodes']]
+        pending = [p for p in projects if not accepted(self.store, p)]
+        w['active_project'] = pending[-1]['id'] if pending else None
+        w['next_topic'] = next_topic(w, [p['topic'] for p in projects if accepted(self.store,p)]) if w['kind'] == 'series' and not pending else None
+        return w
+
     def list(self):
         with self.store.lock:
-            catalog = self.read()
-            write_json_atomic(self.path, catalog)
-            result = copy.deepcopy(catalog)
-            for w in result:
-                from backend.services.creator_workflow import accepted
-                projects = [self.store.load(pid) for pid in w['episodes']]
-                pending = [p for p in projects if not accepted(self.store, p)]
-                w['active_project'] = pending[-1]['id'] if pending else None
-                w['next_topic'] = next_topic(w, [p['topic'] for p in projects if accepted(self.store,p)]) if w['kind'] == 'series' and not pending else None
-            return result
+            return [self._progress(w) for w in self._catalog()]
 
     def get(self, workspace_id, active=True):
         if not isinstance(workspace_id, str) or not re.fullmatch('[a-f0-9]{12}', workspace_id):
@@ -88,7 +97,10 @@ class Workspaces:
         return workspace
 
     def for_project(self, project_id):
-        return next((w for w in self.list() if project_id in w['episodes']), None)
+        # Only the project's own workspace is worked out (this runs many times per request).
+        with self.store.lock:
+            found = next((w for w in self._catalog() if project_id in w['episodes']), None)
+            return self._progress(found) if found else None
 
     def require_active(self, project_id):
         w = self.for_project(project_id)

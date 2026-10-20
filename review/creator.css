@@ -70,3 +70,17 @@ body:not(.simple-mode) #creator-progress,body:not(.simple-mode) #creator-player-
 .yt-links{padding-left:20px;display:flex;flex-direction:column;gap:4px}
 .logo-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 #space-logo-preview{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#0b1020}
+/* Checkboxes and radios keep their own size; the global input rule would stretch them across the row. */
+input[type=checkbox],input[type=radio]{width:auto;flex:none;margin:2px 0 0;padding:0;accent-color:var(--accent)}
+label.check{display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:400;font-size:13px;line-height:1.45;margin:8px 0}
+/* File pickers look like buttons; the native "Choose file / No file chosen" box is hidden but still focusable. */
+.file-picker{position:relative;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;margin:0;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.file-picker:hover{border-color:var(--accent);color:var(--accent)}
+.file-picker:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.file-picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0;padding:0;font-size:0}
+.episode-queue .result-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.episode-queue .result-actions button{padding:8px 14px}
+/* Trash sits at the start of the sidebar column, like the workspace list above it. */
+#show-trash{display:block;width:100%;text-align:left;padding:8px 10px;margin-top:6px;color:var(--muted);font-size:12px}
+#show-trash:hover{color:var(--accent)}
+.yt-error{margin:6px 0 10px;padding:10px 12px;border-left:3px solid #c4473a;background:#fff3f0;border-radius:6px;font-size:13px;line-height:1.5}

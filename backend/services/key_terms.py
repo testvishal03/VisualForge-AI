@@ -72,6 +72,25 @@ VAGUE_NOUNS = {'trick', 'tricks', 'bit', 'bits', 'one', 'ones', 'deal', 'stuff',
 _PARSER = []
 
 
+class CachedParser:
+    """spaCy with parses kept by text: the studio re-checks the same sentences every time a project is shown
+    (every couple of seconds while it is open), and parsing is the slow part of that check."""
+
+    def __init__(self, nlp, limit=4096):
+        self.nlp, self.limit, self.docs = nlp, limit, {}
+
+    def __call__(self, text):
+        doc = self.docs.get(text)
+        if doc is None:
+            if len(self.docs) >= self.limit:
+                self.docs.pop(next(iter(self.docs)))  # oldest first
+            doc = self.docs[text] = self.nlp(text)
+        return doc
+
+    def __getattr__(self, name):
+        return getattr(self.nlp, name)
+
+
 def parser():
     """spaCy's small English pipeline (MIT, about 12 MB), loaded once per process; None if not installed."""
     if not _PARSER:
@@ -81,7 +100,7 @@ def parser():
             # The tokenizer reads "id" as the contraction "I'd"; in lessons it is an identifier.
             for form in ('id', 'Id'):
                 nlp.tokenizer.add_special_case(form, [{'ORTH': form}])
-            _PARSER.append(nlp)
+            _PARSER.append(CachedParser(nlp))
         except Exception:  # OSError for a missing model, ImportError for a missing package
             _PARSER.append(None)
     return _PARSER[0]

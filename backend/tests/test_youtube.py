@@ -107,6 +107,20 @@ class YouTubeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.youtube.finish('used-state', 'code')
 
+    def test_status_explains_a_channel_that_cannot_be_read(self):
+        self.connect()
+        (self.root/'youtube/channel.json').unlink()
+        broken = lambda request, timeout=None: (_ for _ in ()).throw(HTTPError(request.full_url, 403, 'Forbidden', headers(Content_Type='application/json'),
+            io.BytesIO(json.dumps({'error': {'message': 'YouTube Data API v3 has not been used in project 1 before or it is disabled.'}}).encode())))
+        self.youtube.opener = broken
+        status = self.youtube.status()
+        self.assertTrue(status['connected'])
+        self.assertIn('has not been used', status['channel_error'])
+        self.youtube.opener = self.google
+        self.assertIn('has not been used', self.youtube.status()['channel_error'], 'asked again only after a minute')
+        self.youtube.channel_checked = 0
+        self.assertEqual(self.youtube.status()['channel']['title'], 'My Channel')
+
     def test_expired_access_token_is_refreshed(self):
         self.connect()
         token = self.youtube.token()

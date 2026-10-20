@@ -176,7 +176,19 @@ class YouTube:
             try:
                 result['channel'] = json.loads((self.folder/'channel.json').read_text(encoding='utf-8'))
             except (OSError, ValueError):
-                pass
+                # Signed in, but the channel could not be read at sign-in (often: YouTube Data API v3 is not
+                # enabled for the Google Cloud project). Ask again, at most once a minute, and say why it fails.
+                if time.time() - getattr(self, 'channel_checked', 0) > 60:
+                    self.channel_checked = time.time()
+                    try:
+                        channel = self.channel()
+                        write_json_atomic(self.folder/'channel.json', channel)
+                        result['channel'] = channel
+                        self.channel_error = None
+                    except (YouTubeError, OSError, ValueError) as exc:
+                        self.channel_error = str(exc)[:300]
+                if getattr(self, 'channel_error', None):
+                    result['channel_error'] = self.channel_error
         return result
 
     # ---- API ----
@@ -253,13 +265,8 @@ class YouTube:
 def snippet(title, description, tags):
     """Video metadata within YouTube's limits: title 100, description 5000 bytes, tags 500 characters."""
     clean = lambda text: text.replace('<', '').replace('>', '')
-    kept, total = [], 0
-    for tag in tags or []:
-        cost = len(tag) + (2 if ' ' in tag else 0) + (1 if kept else 0)
-        if total + cost > 500:
-            break
-        kept.append(tag)
-        total += cost
+    from backend.services.seo import fit_tags
+    kept = fit_tags(tags or [])
     text = clean(description)
     while len(text.encode('utf-8')) > 5000:
         text = text[:-100]

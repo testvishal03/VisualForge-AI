@@ -52,7 +52,7 @@ def review(result):
             if actions and sum(len(o['label']) for o in (choreo or {}).get('objects',[]))>110:warnings.append('Diagram labels may be crowded at normal playback size.')
             from backend.services.shot_direction import plan as planned_shots
             shots=[{**shot,'override':s['visual'].get('shotOverrides',{}).get(str(shot['sentence']),'auto')} for shot in planned_shots(s)]
-            rows.append({'uid':s['uid'],'title':s['headline'],'narration':s['narration'],'form':form,'start':round(offset,3),'seconds':frames/30,'measured':bool(audio),'thumbnail':chapter.get('preview_urls',{}).get(s['uid']),'clip':chapter.get('motion_urls',{}).get(s['uid']),'warnings':list(dict.fromkeys(warnings)),'carry':plan.get('carry'),'shots':shots,'actions':(actions or {}).get('beats',[])})
+            rows.append({'uid':s['uid'],'title':s['headline'],'narration':s['narration'],'form':'hand-designed' if s['visual'].get('canvas') else form,'start':round(offset,3),'seconds':frames/30,'measured':bool(audio),'thumbnail':chapter.get('preview_urls',{}).get(s['uid']),'clip':chapter.get('motion_urls',{}).get(s['uid']),'warnings':list(dict.fromkeys(warnings)),'carry':plan.get('carry'),'shots':shots,'actions':(actions or {}).get('beats',[])})
             offset+=frames/30
         if last!='outro':offset+=bookend_seconds(style,'outro')
     # Seeking is exposed only when every start can be derived from measured audio.
