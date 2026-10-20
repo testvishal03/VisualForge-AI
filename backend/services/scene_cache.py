@@ -47,6 +47,14 @@ def assemble_audio(root, data, timeline, output):
                 for block in source.blocks(blocksize=rate*10,dtype='float32'):
                     dest.write(block);cursor+=len(block)
         silence(round(timeline['durationInFrames']/30*rate)-cursor)
+    effects=data.get('style',{}).get('effects')
+    if effects:
+        # Sound effects sit on top of the narration, at the same rate, from the first frame.
+        voice,_=sf.read(output,dtype='float64')
+        extra,extra_rate=sf.read(root/'renderer/public'/effects,dtype='float64')
+        if extra_rate!=rate:raise ValueError('Sound effects must match the narration sample rate')
+        voice[:min(len(voice),len(extra))]+=extra[:len(voice)]
+        sf.write(output,np.clip(voice,-1,1),rate,subtype='PCM_16',format='WAV')
     if data.get('style',{}).get('music'):
         from backend.services.music import mix
         voice,_=sf.read(output,dtype='float64')

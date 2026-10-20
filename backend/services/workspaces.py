@@ -120,6 +120,8 @@ class Workspaces:
                 raise ValueError(f'{key} must be true or false')
         if 'end_screen' in w and not isinstance(w['end_screen'], bool):
             raise ValueError('end_screen must be true or false')
+        if 'sound_effects' in w and not isinstance(w['sound_effects'], bool):
+            raise ValueError('sound_effects must be true or false')
         if 'narrated_bookends' in w and not isinstance(w['narrated_bookends'], bool):
             raise ValueError('narrated_bookends must be true or false')
         if w.get('channel_name') is not None:
@@ -141,7 +143,7 @@ class Workspaces:
         with self.store.lock:
             catalog=self.read()
             w=self.new(body.get('name',''), body.get('kind','single'))
-            for key in ('theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script'):
+            for key in ('theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script','sound_effects'):
                 if key in body: w[key]=body[key]
             self.validate(w)
             catalog.append(w)
@@ -175,8 +177,8 @@ class Workspaces:
             elif action=='trash': w['deleted']=True
             elif w['deleted']: raise ValueError('Restore this workspace first')
             elif action=='save':
-                old_style = {key:w.get(key) for key in ('theme','brand','voice','show_intro','show_outro','music','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script')}
-                for key in ('name','kind','theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script'):
+                old_style = {key:w.get(key) for key in ('theme','brand','voice','show_intro','show_outro','music','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script','sound_effects')}
+                for key in ('name','kind','theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script','sound_effects'):
                     if key in body: w[key]=body[key]
                 self.validate(w)
                 if old_style != {key:w.get(key) for key in old_style}:
@@ -193,7 +195,7 @@ class Workspaces:
             elif action=='duplicate':
                 duplicate=self.new(w['name'][:110]+' (copy)',w['kind'])
                 for key in ('theme','audience','brand','show_intro','show_outro','music','end_screen'): duplicate[key]=w.get(key,False)
-                for key in ('logo','channel_name','narrated_bookends','intro_script','outro_script'):
+                for key in ('logo','channel_name','narrated_bookends','intro_script','outro_script','sound_effects'):
                     if key in w: duplicate[key]=w[key]
                 duplicate['voice']=w.get('voice',DEFAULT_VOICE)
                 if w.get('pronunciations'): duplicate['pronunciations']=dict(w['pronunciations'])
@@ -229,6 +231,9 @@ class Workspaces:
             # Channel branding: the end screen for YouTube end cards, and the logo for the intro and end screen.
             if w.get('end_screen'):
                 style['endScreen'] = True
+            # Sound effects on screen reveals, on unless switched off.
+            if w.get('sound_effects') is not False:
+                style['soundEffects'] = True
             # Spoken bookends (on unless switched off): their settings are part of the style, so
             # changing the channel name or a script marks earlier renders out of date.
             if w.get('narrated_bookends') is not False and (style['showIntro'] or style['showOutro']):

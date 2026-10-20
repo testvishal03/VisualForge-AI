@@ -125,6 +125,43 @@ class MachineLearningVisualTests(unittest.TestCase):
         for scene, spec in zip(video.scenes, specs):
             validate(spec, sentences(scene.narration))
 
+    def test_kmeans_is_computed_and_finds_separate_groups(self):
+        groups = [[1, 1], [1.5, 2], [2, 1.2], [8, 8], [8.6, 9], [9, 8.2], [5, 1], [5.6, 1.4], [6, .8]]
+        row = validate({'elements': [self.plot, {'type': 'clusters', 'plot': 'p', 'data': groups, 'k': 3}]}, ['One.'])['elements'][1]
+        final = row['steps'][-1]['labels']
+        self.assertEqual(len(set(final[:3])) + len(set(final[3:6])) + len(set(final[6:])), 3, 'each group is one cluster')
+        self.assertEqual(len(set(final)), 3)
+        self.assertNotEqual(row['steps'][0]['centroids'], row['steps'][-1]['centroids'], 'the centroids move')
+        timing = timed({'elements': [self.plot | {'at': 0, 'delay': 0}, row | {'at': 0, 'delay': 0}]},
+                       [{'text': 'One.', 'start': 0, 'end': 6}])['elements'][1]
+        self.assertLessEqual(timing['dur'] * len(row['steps']), 6, 'every step finishes inside the scene')
+        for bad, message in [({'type': 'clusters', 'plot': 'p', 'data': groups}, 'either k or init'),
+                             ({'type': 'clusters', 'plot': 'p', 'data': groups, 'k': 9}, 'k must')]:
+            with self.assertRaisesRegex(CanvasError, message):
+                validate({'elements': [self.plot, bad]}, ['One.'])
+
+    def test_tree_trace_and_folds_are_checked(self):
+        tree = {'type': 'tree', 'x': 960, 'y': 200, 'root': {'text': 'Q?', 'children': [{'text': 'A', 'edge': 'yes'}, {'text': 'B', 'edge': 'no'}]},
+                'trace': {'at': 1, 'path': [1]}}
+        row = validate({'elements': [tree]}, ['One.', 'Two.'])['elements'][0]
+        self.assertEqual(row['trace'], {'at': 1, 'delay': 0, 'path': [1]})
+        beats = [{'text': 'One.', 'start': 0, 'end': 2}, {'text': 'Two.', 'start': 2.5, 'end': 4}]
+        self.assertEqual(timed({'elements': [row]}, beats)['elements'][0]['trace'], {'t': 2.5, 'path': [1]})
+        deep = {'text': 'x'}
+        for _ in range(5):
+            deep = {'text': 'x', 'children': [deep]}
+        for bad, message in [(tree | {'trace': {'path': [2]}}, 'leaves the tree'), (tree | {'root': deep}, 'levels'),
+                             ({'type': 'folds', 'x': 100, 'y': 100, 'w': 1200, 'k': 5, 'scores': [.9, .8]}, 'one score per fold')]:
+            with self.assertRaisesRegex(CanvasError, message):
+                validate({'elements': [bad]}, ['One.'])
+
+    def test_the_trees_clusters_and_folds_example_is_valid(self):
+        from backend.services.director import script_to_video, sentences
+        narration, specs, errors = extract((ROOT / 'data/examples/ml-trees-clusters-folds-visual.txt').read_text(encoding='utf-8'))
+        self.assertEqual(errors, [])
+        video = script_to_video('Trees', narration, keep_paragraphs=True)
+        for scene, spec in zip(video.scenes, specs):
+            validate(spec, sentences(scene.narration))
 
 
 class LayoutCheckTests(unittest.TestCase):

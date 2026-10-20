@@ -1,6 +1,6 @@
 import {AbsoluteFill, useCurrentFrame, useVideoConfig} from 'remotion';
 import type {Scene, VideoData} from '../types';
-import {along, arrowEnds, BG, BOX_SUB, BOX_TITLE, boxSize, BUBBLE, bubbleSize, canvasCamera, COLORS, fitText, PANEL, PILL, placed, plotMapper, reveal, SIZES, tableSize, textWidth, wrap, type CanvasElement} from '../canvas';
+import {along, arrowEnds, BG, BOX_SUB, BOX_TITLE, boxSize, BUBBLE, bubbleSize, canvasCamera, COLORS, fitText, PANEL, PILL, placed, plotMapper, reveal, SIZES, tableSize, textWidth, treeLayout, wrap, type CanvasElement, type PlacedNode} from '../canvas';
 import {Caption} from './Caption';
 import {ConceptIcon, conceptIcon} from './ConceptIcon';
 import {exitProgress, sceneSeconds} from '../transitions';
@@ -205,6 +205,99 @@ function Element({e, p, t, byId}: {e: CanvasElement; p: number; t: number; byId:
         return q > 0 ? <circle key={`${l}-${k}`} cx={cx} cy={cy} r={24*(.5 + .5*q)} fill={PANEL} stroke={l === 0 ? COLORS.cyan : l === layers.length - 1 ? COLORS.pink : ink} strokeWidth={5} opacity={q}/> : null;
       }))}
       {(e.labels ?? []).map((label, l) => pos[l] && <text key={`t${l}`} x={pos[l][0][0]} y={y0 + h + 50} textAnchor="middle" fontSize={28} fontWeight={600} fill={COLORS.muted} opacity={layerP(l)}>{label}</text>)}
+    </g>;
+  }
+  if (e.type === 'tree') {
+    // Grows level by level; a trace then lights up one decision path from the root.
+    const nodes = treeLayout(e), gap = e.stagger ?? .5, ink = color(e.color, 'cyan');
+    const appear = nodes.map((n, i) => reveal(t, e.t + n.depth*gap + nodes.filter((m, j) => j < i && m.depth === n.depth).length*.1, .4));
+    const traced = (n: PlacedNode) => {
+      if (!e.trace) return 0;
+      const path = e.trace.path;
+      if (n.path.length > path.length || n.path.some((step, i) => step !== path[i])) return 0;
+      return reveal(t, e.trace.t + n.path.length*.45, .35);
+    };
+    return <g>
+      {nodes.map((n, i) => {
+        if (n.parent < 0 || appear[i] <= 0) return null;
+        const p = nodes[n.parent], q = appear[i], lit = traced(n);
+        const x1 = p.x, y1 = p.y + 32, x2 = p.x + (n.x - p.x)*q, y2 = y1 + (n.y - 32 - y1)*q;
+        return <g key={`e${i}`}>
+          <path d={`M${x1} ${y1}L${x2} ${y2}`} stroke={lit ? COLORS.yellow : COLORS.line} strokeWidth={lit ? 7 : 4} strokeLinecap="round"/>
+          {n.node.edge && <text x={(p.x + n.x)/2 + (n.x < p.x ? -14 : 14)} y={(y1 + n.y - 32)/2} textAnchor={n.x < p.x ? 'end' : 'start'} dominantBaseline="central"
+            fontSize={24} fontWeight={700} fill={lit ? COLORS.yellow : COLORS.muted} opacity={q}>{n.node.edge}</text>}
+        </g>;
+      })}
+      {nodes.map((n, i) => {
+        const q = appear[i];
+        if (q <= 0) return null;
+        const leaf = !n.node.children?.length, lit = traced(n), c = n.node.color ? color(n.node.color) : leaf ? COLORS.green : ink;
+        const fit = Math.max(16, Math.min(28, (n.w - 30)/Math.max(1, textWidth(n.node.text, 1))));
+        return <g key={`n${i}`} opacity={q} transform={`translate(${n.x} ${n.y}) scale(${.8 + .2*q + .08*Math.sin(lit*Math.PI)})`}>
+          <rect x={-n.w/2} y={-32} width={n.w} height={64} rx={leaf ? 32 : 14} fill={leaf ? `${c}33` : PANEL} stroke={lit ? COLORS.yellow : c} strokeWidth={lit ? 6 : 4}/>
+          <text textAnchor="middle" dominantBaseline="central" fontSize={fit} fontWeight={700} fill={lit ? COLORS.yellow : '#ffffff'}>{n.node.text}</text>
+        </g>;
+      })}
+    </g>;
+  }
+  if (e.type === 'clusters' && plot) {
+    // K-means: grey points; centroids appear; each step colours points by their nearest centroid, then the centroids move to their cluster's mean.
+    const data = e.data ?? [], steps = e.steps ?? [], stepDur = e.dur ?? 1.6, r = e.r ?? 13;
+    const palette = (e.classes?.length ? e.classes : ['cyan', 'pink', 'yellow', 'green', 'purple', 'orange']).map(c => color(c));
+    const start = e.t + .4 + data.length*Math.min(.05, 1/Math.max(1, data.length)) + .3;
+    const stepAt = (i: number) => start + .6 + i*stepDur;
+    const done = steps.filter((_, i) => t >= stepAt(i)).length;  // steps whose assignment has happened
+    const labels = done ? steps[done - 1].labels : null;
+    // Centroids sit at the current step's position, gliding to the next step's once its points are coloured.
+    const centroid = (j: number): [number, number] => {
+      const i = Math.max(0, done - 1), from = steps[i]?.centroids[j], to = steps[i + 1]?.centroids[j];
+      if (!from) return [0, 0];
+      const m = done && to ? reveal(t, stepAt(i) + .5, stepDur*.5) : 0;
+      return [from[0] + ((to ?? from)[0] - from[0])*m, from[1] + ((to ?? from)[1] - from[1])*m];
+    };
+    const centroids = (steps[0]?.centroids ?? []).map((_, j) => centroid(j));
+    const shown = reveal(t, start, .4);
+    return <g clipPath={clip}>
+      {data.map((d, i) => {
+        const q = reveal(t, e.t + i*Math.min(.05, 1/Math.max(1, data.length)), .35), [px, py] = map(d[0], d[1]);
+        const label = labels?.[i], fresh = label !== undefined ? 1 - reveal(t, stepAt(done - 1), .4) : 0;
+        return q > 0 ? <circle key={i} cx={px} cy={py} r={r*(.4 + .6*q)*(1 + .35*fresh)} fill={label === undefined ? COLORS.muted : palette[label % palette.length]}
+          opacity={q*(label === undefined ? .7 : 1)} stroke={BG} strokeWidth={3}/> : null;
+      })}
+      {shown > 0 && centroids.map((c, j) => {
+        // The path each centroid has travelled, so the convergence stays visible.
+        const trail = steps.slice(0, Math.max(1, done)).map(s => map(s.centroids[j][0], s.centroids[j][1]));
+        const [cx, cy] = map(c[0], c[1]), ink = palette[j % palette.length];
+        return <g key={`c${j}`} opacity={shown}>
+          {trail.length > 0 && <path d={[...trail, [cx, cy]].map((q, i) => `${i ? 'L' : 'M'}${q[0]} ${q[1]}`).join('')} fill="none" stroke={ink} strokeWidth={3} strokeDasharray="8 8" opacity={.6}/>}
+          <circle cx={cx} cy={cy} r={24*(.6 + .4*shown)} fill={BG} stroke={ink} strokeWidth={6}/>
+          <path d={`M${cx - 11} ${cy}H${cx + 11}M${cx} ${cy - 11}V${cy + 11}`} stroke={ink} strokeWidth={5} strokeLinecap="round"/>
+        </g>;
+      })}
+    </g>;
+  }
+  if (e.type === 'folds') {
+    // Cross-validation: every round trains on k-1 folds and tests on a different one.
+    const k = e.k ?? 5, w = e.w ?? 1400, rh = (e.h ?? k*74)/k, gap = e.stagger ?? .35, label = 170, score = e.scores ? 150 : 0;
+    const seg = (w - label - score)/k, test = color(e.color, 'pink'), scores = e.scores ?? [];
+    const pct = scores.some(s => s > 1), shownScore = (s: number) => pct ? `${s.toFixed(0)}%` : s.toFixed(2);
+    const mean = scores.length ? scores.reduce((a, b) => a + b, 0)/scores.length : 0, meanIn = reveal(t, e.t + k*gap + .3, .5);
+    return <g>
+      {Array.from({length: k}, (_, i) => {
+        const q = reveal(t, e.t + i*gap, .4), ry = y + i*rh;
+        return q > 0 ? <g key={i} opacity={q} transform={`translate(${(1 - q)*-30} 0)`}>
+          <text x={x} y={ry + rh/2} dominantBaseline="central" fontSize={26} fontWeight={700} fill={COLORS.muted}>Round {i + 1}</text>
+          {Array.from({length: k}, (_, j) => <g key={j}>
+            <rect x={x + label + j*seg + 3} y={ry + 6} width={seg - 6} height={rh - 12} rx={10}
+              fill={j === i ? `${test}cc` : `${COLORS.cyan}2e`} stroke={j === i ? test : `${COLORS.cyan}88`} strokeWidth={j === i ? 4 : 2}/>
+            {(j === i || i === 0) && <text x={x + label + j*seg + seg/2} y={ry + rh/2} textAnchor="middle" dominantBaseline="central"
+              fontSize={Math.min(24, rh*.36)} fontWeight={800} fill={j === i ? BG : COLORS.cyan}>{j === i ? 'TEST' : 'train'}</text>}
+          </g>)}
+          {scores[i] !== undefined && <text x={x + w - score + 30} y={ry + rh/2} dominantBaseline="central" fontSize={32} fontWeight={800} fill="#ffffff">{shownScore(scores[i])}</text>}
+        </g> : null;
+      })}
+      {scores.length > 0 && meanIn > 0 && <text x={x + w - score + 30} y={y + k*rh + 40} dominantBaseline="central" fontSize={34} fontWeight={800}
+        fill={COLORS.yellow} opacity={meanIn}>{`Mean ${shownScore(mean)}`}</text>}
     </g>;
   }
   if (e.type === 'counter') {

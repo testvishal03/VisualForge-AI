@@ -19,6 +19,8 @@ def referenced_audio(props: Path):
     style = data.get('style') or {}
     # Spoken intro and outro lines are narration too.
     bookends = [style[k]['audio'] for k in ('intro', 'outro') if isinstance(style.get(k), dict) and isinstance(style[k].get('audio'), str)]
+    if isinstance(style.get('effects'), str):
+        bookends.append(style['effects'])  # the sound-effects track
     return sorted({scene['audio'] for scene in data.get('scenes', []) if isinstance(scene.get('audio'), str)} | set(bookends))
 
 

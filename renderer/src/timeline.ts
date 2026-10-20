@@ -54,9 +54,11 @@ export function validateVideoData(value: unknown): asserts value is VideoData {
     const voice=data.style?.[which];
     if(voice!==undefined&&(!voice||!text(voice.text,600)||typeof voice.audio!=='string'||!/^audio\/[a-f0-9]+\/scene-\d+\.wav$/.test(voice.audio)
       ||!Number.isFinite(voice.duration)||voice.duration<=0||voice.duration>60||!Array.isArray(voice.beats)||!voice.beats.length
-      ||voice.title!==undefined&&!text(voice.title,120)))throw new Error(`Invalid ${which} narration.`);
+      ||voice.title!==undefined&&!text(voice.title,120)
+      ||voice.hook!==undefined&&(which!=='intro'||!text(voice.hook.line,100)||!Number.isSafeInteger(voice.hook.scene)||voice.hook.scene<1||voice.hook.scene>data.scenes!.length)))throw new Error(`Invalid ${which} narration.`);
     voice?.beats.forEach((beat,i)=>validateBeatWords(beat,`${which} beat ${i+1}`));
   }
+  if(data.style?.effects!==undefined&&(typeof data.style.effects!=='string'||!/^audio\/sfx\/[a-f0-9]+\.wav$/.test(data.style.effects)))throw new Error('Invalid sound effects track.');
   if(data.style?.logo!==undefined&&(typeof data.style.logo!=='string'||data.style.logo.length>400000||!/^data:image\/(png|jpeg|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(data.style.logo)))throw new Error('Invalid channel logo.');
   const ids = new Set<number>();
   data.scenes.forEach((scene, index) => {

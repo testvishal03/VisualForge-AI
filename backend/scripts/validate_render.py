@@ -43,7 +43,8 @@ def validate(video: Path, metadata: Path | None = None, profile='final') -> dict
     # With a music bed the padding holds quiet music, never narration: the bed stays below 0.03 RMS,
     # while narration running into the padding measures about 0.1.
     style = json.loads(Path(metadata).read_text(encoding='utf-8'))['videoData'].get('style', {}) if metadata else {}
-    padding_limit = 0.035 if style.get('music') else 0.001
+    # Music and sound effects both put quiet sound in the padding, never narration.
+    padding_limit = 0.035 if style.get('music') or style.get('effects') else 0.001
     results = []
     for entry in timeline["scenes"]:
         scene = entry["scene"]

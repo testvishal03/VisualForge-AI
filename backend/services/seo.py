@@ -46,7 +46,7 @@ def extract(text):
 
 def validate(block):
     """A clean copy of the publish block, or ValueError naming the problem."""
-    if not isinstance(block, dict) or set(block) - {'titles', 'description', 'tags', 'hashtags', 'thumbnail', 'shorts'}:
+    if not isinstance(block, dict) or set(block) - {'titles', 'description', 'tags', 'hashtags', 'thumbnail', 'shorts', 'hook'}:
         raise ValueError('expected {"titles": [...], "description": "...", "tags": [...], "hashtags": [...], "thumbnail": {...}}')
     titles = block.get('titles', [])
     if not isinstance(titles, list) or not 1 <= len(titles) <= 8 or any(not isinstance(t, str) or not t.strip() for t in titles):
@@ -74,6 +74,8 @@ def validate(block):
         result['thumbnail'] = thumbnail(block['thumbnail'])
     if 'shorts' in block:
         result['shorts'] = shorts(block['shorts'])
+    if 'hook' in block:
+        result['hook'] = hook(block['hook'])
     return result
 
 
@@ -100,6 +102,19 @@ def shorts(specs):
             row['title'] = spec['title'].strip()
         clean.append(row)
     return clean
+
+
+def hook(spec):
+    """The cold open: a curiosity line spoken over a striking scene before the channel welcome."""
+    if not isinstance(spec, dict) or set(spec) - {'line', 'scene'} or not {'line', 'scene'} <= set(spec):
+        raise ValueError('hook is {"line": "Can a computer learn without rules?", "scene": number}')
+    line = spec['line']
+    if not isinstance(line, str) or not 3 <= len(line.strip()) <= 90 or len(line.split()) > 16 or any(ord(c) < 32 for c in line):
+        raise ValueError('hook line must be one sentence of at most 16 words')
+    if type(spec['scene']) is not int or spec['scene'] < 1:
+        raise ValueError('hook scene must be a scene number from 1')
+    line = line.strip()
+    return {'line': line if line[-1] in '.?!' else line + '?', 'scene': spec['scene']}
 
 
 def thumbnail(spec):

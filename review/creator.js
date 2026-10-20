@@ -336,6 +336,8 @@ function renderPublishKit(project,show){
   $('publish-thumb-download').href=kit.thumbnail_url;$('publish-thumb-download').download=stem+'-thumbnail.png';
   $('publish-description-download').href=kit.description_url;$('publish-description-download').download=stem+'-description.txt';
   if($('publish-description').value!==kit.description)$('publish-description').value=kit.description;
+  $('publish-captions-download').hidden=!kit.captions_url;
+  if(kit.captions_url){$('publish-captions-download').href=kit.captions_url;$('publish-captions-download').download=stem+'.en.srt';}
   renderSeo(kit);
   renderYouTube(project,kit);
   renderShorts(kit,project);
@@ -392,6 +394,7 @@ function renderYouTube(project,kit){
   if([...select.options].map(o=>o.value).join('|')!==titles.join('|'))select.replaceChildren(...titles.map(t=>{const o=element('option',t);o.value=t;return o;}));
   const w=state.spaces?.find(w=>w.id===project.workspace?.id);
   $('yt-playlist-row').hidden=w?.kind!=='series';$('yt-playlist-name').textContent=w?.name||'';
+  $('yt-captions-row').hidden=!kit.captions_url;
   const shorts=(kit.shorts||[]).filter(s=>s.url).length;
   $('yt-shorts-row').hidden=!shorts;$('yt-shorts-count').textContent=String(shorts);
   if(youtubeProject?.id!==project.id)guarded(()=>loadYouTube(project));
@@ -409,7 +412,7 @@ $('yt-disconnect').onclick=()=>guarded(async()=>{if(!confirm('Disconnect this Yo
 $('yt-upload').onclick=()=>guarded(async()=>{
   const p=youtubeProject,privacy=$('yt-privacy').value;
   if(!confirm(`Upload "${$('yt-title').value}" to YouTube as ${privacy}${!$('yt-shorts-row').hidden&&$('yt-shorts').checked?' with its Shorts':''}?`))return;
-  await api(`/api/projects/${p.id}/youtube`,{title:$('yt-title').value,privacy,playlist:!$('yt-playlist-row').hidden&&$('yt-playlist').checked,shorts:!$('yt-shorts-row').hidden&&$('yt-shorts').checked});
+  await api(`/api/projects/${p.id}/youtube`,{title:$('yt-title').value,privacy,playlist:!$('yt-playlist-row').hidden&&$('yt-playlist').checked,captions:!$('yt-captions-row').hidden&&$('yt-captions').checked,shorts:!$('yt-shorts-row').hidden&&$('yt-shorts').checked});
   await loadYouTube(p);
 });
 function renderSeo(kit){

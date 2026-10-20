@@ -306,6 +306,10 @@ visual
   "scene": 7,
   "badge": "Episode 1"
  },
+ "hook": {
+  "line": "Can a computer learn without being given the rules?",
+  "scene": 7
+ },
  "shorts": [
   {
    "scenes": [

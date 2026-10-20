@@ -53,11 +53,18 @@ TYPES = {
     'table': ({'x', 'y', 'rows'}, {'colWidth', 'rowHeight', 'header', 'highlight', 'color', 'stagger'}),
     'network': ({'x', 'y', 'w', 'h', 'layers'}, {'color', 'labels'}),
     'counter': ({'x', 'y', 'value'}, {'begin', 'prefix', 'suffix', 'decimals', 'size', 'color', 'dur'}),
+    # A decision tree that grows level by level; "trace" later lights up one decision path.
+    'tree': ({'x', 'y', 'root'}, {'w', 'h', 'color', 'stagger', 'trace'}),
+    # K-means on a plot: computed here, animated as points recolouring and centroids moving.
+    'clusters': ({'plot', 'data'}, {'k', 'init', 'iterations', 'classes', 'r', 'dur'}),
+    # Cross-validation: k rounds, each holding out a different fold for testing.
+    'folds': ({'x', 'y', 'w'}, {'k', 'h', 'scores', 'color', 'stagger'}),
 }
 COMMON = {'id', 'type', 'at', 'delay', 'word', 'out', 'pulse', 'moveTo', 'dim', 'typing'}
 ML_KEYS = {'xRange', 'yRange', 'xLabel', 'yLabel', 'grid', 'plot', 'data', 'classes', 'stagger', 'shape', 'start', 'path',
            'segments', 'polygon', 'rows', 'colWidth', 'rowHeight', 'header', 'highlight', 'layers', 'labels', 'value', 'begin',
-           'prefix', 'suffix', 'decimals'}
+           'prefix', 'suffix', 'decimals', 'root', 'k', 'init', 'iterations', 'scores'}
+MAX_TREE_NODES, MAX_TREE_DEPTH = 15, 4
 SAMPLES = 60  # points used to draw a curve given by a formula
 MAX_ELEMENTS = 40
 FENCE = re.compile(r'^```\s*visual\s*\n(.*?)\n```\s*$', re.S | re.M)
@@ -229,7 +236,72 @@ def _ml_value(key, value, where, element_type):
         if type(value) is not int or not 0 <= value <= 4:
             raise CanvasError(f'{where}: decimals must be 0 to 4')
         return value
+    if key == 'root':
+        count = [0]
+
+        def node(item, depth):
+            if not isinstance(item, dict) or 'text' not in item or set(item) - {'text', 'color', 'edge', 'children'}:
+                raise CanvasError(f'{where}: tree nodes are {{"text": "Age < 30?", "edge": "yes", "color": "green", "children": [...]}}')
+            count[0] += 1
+            if count[0] > MAX_TREE_NODES or depth > MAX_TREE_DEPTH:
+                raise CanvasError(f'{where}: a tree has at most {MAX_TREE_NODES} nodes and {MAX_TREE_DEPTH} levels')
+            clean = {'text': _text(item['text'], f'{where} tree node', 30)}
+            if 'edge' in item:
+                clean['edge'] = _text(item['edge'], f'{where} tree edge', 16)
+            if 'color' in item:
+                if item['color'] not in COLORS:
+                    raise CanvasError(f'{where}: tree node color must be one of {", ".join(sorted(COLORS))}')
+                clean['color'] = item['color']
+            children = item.get('children', [])
+            if not isinstance(children, list) or len(children) > 3:
+                raise CanvasError(f'{where}: a tree node has at most 3 children')
+            if children:
+                clean['children'] = [node(child, depth + 1) for child in children]
+            return clean
+        return node(value, 1)
+    if key == 'k':
+        if type(value) is not int or not 2 <= value <= (6 if element_type == 'clusters' else 10):
+            raise CanvasError(f'{where}: k must be a whole number from 2 to ' + ('6' if element_type == 'clusters' else '10'))
+        return value
+    if key == 'init':
+        return _pairs(value, f'{where} init', 2, 6)
+    if key == 'iterations':
+        if type(value) is not int or not 1 <= value <= 8:
+            raise CanvasError(f'{where}: iterations must be 1 to 8')
+        return value
+    if key == 'scores':
+        if not isinstance(value, list) or not 2 <= len(value) <= 10 or any(type(v) not in (int, float) or not 0 <= v <= 100 for v in value):
+            raise CanvasError(f'{where}: scores lists one score per fold (0-1 or 0-100)')
+        return list(value)
     raise CanvasError(f'{where}: unknown {key}')
+
+
+def kmeans(points, k=None, init=None, iterations=6):
+    """Lloyd's algorithm as the video shows it: [{'centroids', 'labels'}] per step, until it settles.
+
+    Without starting centroids they are spread out farthest-first from the first point (the idea
+    behind k-means++, made deterministic so every render shows the same run). Starting points are
+    real data points at the groups' edges, so the centroids visibly travel inward to the means.
+    """
+    if init is None:
+        chosen = [points[0]]
+        while len(chosen) < k:
+            chosen.append(max(points, key=lambda p: min((p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 for c in chosen)))
+        centroids = [list(c[:2]) for c in chosen]
+    else:
+        centroids = [list(c) for c in init]
+    steps = []
+    for _ in range(iterations):
+        labels = [min(range(len(centroids)), key=lambda j: (p[0] - centroids[j][0]) ** 2 + (p[1] - centroids[j][1]) ** 2) for p in points]
+        steps.append({'centroids': [[round(c[0], 4), round(c[1], 4)] for c in centroids], 'labels': labels})
+        moved = []
+        for j, c in enumerate(centroids):
+            members = [p for p, label in zip(points, labels) if label == j]
+            moved.append([sum(p[0] for p in members) / len(members), sum(p[1] for p in members) / len(members)] if members else c)
+        if all(abs(a[0] - b[0]) < 1e-9 and abs(a[1] - b[1]) < 1e-9 for a, b in zip(moved, centroids)):
+            break
+        centroids = moved
+    return steps
 
 
 def _expand(shape, x_range):
@@ -266,6 +338,21 @@ def _resolve_plots(clean):
             raise CanvasError(f'element {index}: a dot needs x and y, or a path')
         if row['type'] == 'dot' and 'plot' in row and ('x' not in row or 'y' not in row) and 'path' not in row:
             raise CanvasError(f'element {index}: a dot needs x and y, or a path')
+        if row['type'] == 'clusters':
+            if ('k' in row) == ('init' in row):
+                raise CanvasError(f'element {index}: clusters needs either k or init (the starting centroids)')
+            k = row.get('k') or len(row['init'])
+            if len(row['data']) < k:
+                raise CanvasError(f'element {index}: clusters needs at least k points')
+            row['steps'] = kmeans(row['data'], k, row.get('init'), row.get('iterations', 6))
+        if row['type'] == 'tree' and 'trace' in row:
+            node = row['root']
+            for step in row['trace']['path']:
+                if step >= len(node.get('children', [])):
+                    raise CanvasError(f'element {index}: trace path {row["trace"]["path"]} leaves the tree')
+                node = node['children'][step]
+        if row['type'] == 'folds' and 'scores' in row and len(row['scores']) != row.get('k', 5):
+            raise CanvasError(f'element {index}: folds needs one score per fold (k = {row.get("k", 5)})')
         if row['type'] == 'table':
             columns = max(len(r) for r in row['rows'])
             for r, c, _ in row.get('highlight', []):
@@ -323,12 +410,21 @@ def validate(spec, sentences):
             if not isinstance(dim, dict) or set(dim) - {'at', 'delay'} or type(dim.get('at', 0)) is not int:
                 raise CanvasError(f'{where}: "dim" is {{"at": sentence, "delay": seconds}}')
             row['dim'] = {'at': min(dim.get('at', 0), len(sentences) - 1), 'delay': _number(dim.get('delay', 0), 0, 10, f'{where} dim delay')}
+        if 'trace' in element:
+            trace = element['trace']
+            if element['type'] != 'tree' or not isinstance(trace, dict) or set(trace) - {'at', 'delay', 'path'} or type(trace.get('at', 0)) is not int \
+                    or not isinstance(trace.get('path'), list) or any(type(i) is not int or i < 0 for i in trace['path']):
+                raise CanvasError(f'{where}: "trace" is {{"at": sentence, "delay": seconds, "path": [child index, ...]}} on a tree')
+            row['trace'] = {'at': min(trace.get('at', 0), len(sentences) - 1), 'delay': _number(trace.get('delay', 0), 0, 10, f'{where} trace delay'),
+                            'path': list(trace['path'])}
         if 'typing' in element:
             if type(element['typing']) is not bool or element['type'] not in ('bubble', 'text'):
                 raise CanvasError(f'{where}: "typing": true works on bubble and text elements')
             row['typing'] = element['typing']
         for key in (required | optional) & set(element):
             value = element[key]
+            if key == 'trace':
+                continue  # checked above
             if key in ML_KEYS:
                 row[key] = _ml_value(key, value, where, element['type'])
             elif key in ('x', 'y') and 'plot' in element:
@@ -409,7 +505,7 @@ CHAR = .56                    # average bold character width, as a share of the 
 TEXT_SIZES = {'title': 140, 'h2': 64, 'body': 34, 'small': 28}
 CAPTION_TOP = 945             # the caption bar starts here
 # Overlays meant to sit on other elements: connectors, data drawn on plots, and small badges.
-OVERLAYS = {'arrow', 'mover', 'line', 'points', 'curve', 'dot', 'segments', 'region'}
+OVERLAYS = {'arrow', 'mover', 'line', 'points', 'curve', 'dot', 'segments', 'region', 'clusters'}
 BADGES = {'check', 'cross', 'icon'}
 
 
@@ -463,6 +559,12 @@ def bounds(row):
     if t in ('plot', 'network'):
         w, h = row['w'], row['h']
         return x - w / 2, y - h / 2, x + w / 2, y + h / 2
+    if t == 'tree':
+        w = row.get('w', 1200)
+        return x - w / 2, y, x + w / 2, y + row.get('h', 560)
+    if t == 'folds':
+        k = row.get('k', 5)
+        return x, y, x + row['w'], y + row.get('h', k * 74) + (70 if row.get('scores') else 0)
     return None
 
 
@@ -518,8 +620,16 @@ def timed(spec, beats):
         return round(cue_time(beat, spoken) + delay, 3)
     elements = []
     for row in spec['elements']:
-        timed_row = {k: v for k, v in row.items() if k not in ('at', 'delay', 'word', 'out', 'pulse', 'moveTo', 'dim')}
+        timed_row = {k: v for k, v in row.items() if k not in ('at', 'delay', 'word', 'out', 'pulse', 'moveTo', 'dim', 'trace')}
+        if 'trace' in row:
+            timed_row['trace'] = {'t': moment(row['trace']['at'], row['trace']['delay']), 'path': row['trace']['path']}
         timed_row['t'] = moment(row['at'], row['delay'], row.get('word'))
+        if row['type'] == 'clusters':
+            # Every K-means step must finish while its sentence is still on screen: shorten the steps to fit.
+            points = len(row['data'])
+            start = timed_row['t'] + .4 + points * min(.05, 1 / max(1, points)) + .9
+            room = beats[-1]['end'] - start - .4
+            timed_row['dur'] = round(max(.7, min(row.get('dur', 1.6), room / max(1, len(row['steps'])))), 3)
         if 'out' in row:
             timed_row['tOut'] = moment(row['out']['at'], row['out']['delay'])
         if 'pulse' in row:

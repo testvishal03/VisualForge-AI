@@ -3,6 +3,8 @@ import type {Bookend, Scene, VideoData} from '../types';
 import {BOOKEND_LEAD_FRAMES} from '../timeline';
 import {Caption} from './Caption';
 import {ConceptIcon} from './ConceptIcon';
+import {CanvasArt, StageBackground} from './CanvasScene';
+import {BG, COLORS} from '../canvas';
 import {palette} from '../presentation';
 import {EXIT_SECONDS, clamp01, easeOut, isIllustrated, lightVideo} from '../transitions';
 import {fitLabel} from '../labels';
@@ -64,23 +66,53 @@ function BookendCaption({voice, t, colors}:{voice:Bookend; t:number; colors:Look
     boxStyle={{background:colors.ink, padding:'8px 20px', borderRadius:14}}/>;
 }
 
+/**
+ * Cold open: the hook line, revealed word by word as it is spoken, over the chosen scene's finished
+ * visual with a slow push-in, so the first seconds show the most striking moment of the episode.
+ */
+function HookOpen({data, voice, t, fade}:{data:VideoData; voice:Bookend; t:number; fade:number}) {
+  const hook = voice.hook!, scene = data.scenes[hook.scene - 1];
+  const words = (voice.beats[0]?.words ?? []).slice(0, hook.line.split(/\s+/).length);
+  const shown = words.length ? words.filter(w => t >= w.start + LEAD - .05).length : hook.line.split(/\s+/).length;
+  const zoom = 1 + .06*clamp01(t/6), enter = easeOut(t/.4);
+  return <AbsoluteFill style={{background:BG, opacity:fade}}>
+    {scene?.canvas && <AbsoluteFill style={{transform:`scale(${zoom})`, opacity:.55*enter}}>
+      <svg viewBox="0 0 1920 1080" style={{width:'100%', height:'100%'}}>
+        <StageBackground id="hook-dots"/>
+        <CanvasArt elements={scene.canvas.elements} t={scene.duration + 5}/>
+      </svg>
+    </AbsoluteFill>}
+    <AbsoluteFill style={{background:'radial-gradient(ellipse at 50% 45%, #0b102099 0%, #0b1020ee 75%)'}}/>
+    <AbsoluteFill style={{display:'flex', alignItems:'center', justifyContent:'center', padding:'0 160px'}}>
+      <div style={{fontFamily:font, fontSize:fitLabel(hook.line, 1500, 96, 60).fontSize, fontWeight:900, lineHeight:1.12, letterSpacing:-2, textAlign:'center',
+        color:'#ffffff', textShadow:'0 8px 30px #000c', transform:`scale(${.94 + .06*enter})`}}>
+        {hook.line.split(/\s+/).map((word, i) => <span key={i} style={{opacity:i < shown ? 1 : .18, color:i === shown - 1 ? COLORS.yellow : undefined}}>{i ? ' ' : ''}{word}</span>)}
+      </div>
+    </AbsoluteFill>
+  </AbsoluteFill>;
+}
+
 /** Opening title: brand, lesson title, and the topics this video covers. When narrated, it follows the welcome line. */
 export function IntroScene({data}:{data:VideoData}) {
   const frame = useCurrentFrame(), {fps, durationInFrames} = useVideoConfig(), t = frame/fps, total = durationInFrames/fps;
   const colors = look(data.scenes[0], data.style?.theme, lightVideo(data.scenes));
   const voice = data.style?.intro;
   const exit = easeOut((t - (total - EXIT_SECONDS))/EXIT_SECONDS);
+  // A cold open (hook line over a striking scene) runs until "Welcome" is spoken.
+  const hookEnd = voice?.hook ? (cue(voice, /^welcome$/i) ?? LEAD + (voice.beats[0]?.end ?? 0)) : 0;
+  const welcome = hookEnd ? easeOut((t - hookEnd + .1)/.35) : 1;
   // Narrated: the logo greets with "Welcome to ...", and the title arrives when "Today" is said.
-  const at = voice ? (cue(voice, /^today/i) ?? .8) : 0;
+  const at = voice ? (cue(voice, /^today/i, hookEnd) ?? hookEnd + .8) : 0;
   const title = easeOut((t - at)/.55), rule = easeOut((t - at - .25)/.6);
   const fit = fitLabel(voice?.title || data.title, 1500, 84, 52);
   const topics = agendaOf(data), agenda = topics.length > 1;
   return <AbsoluteFill style={{background:colors.base, fontFamily:font, color:colors.ink}}>
-    <div style={{position:'absolute', inset:0, padding:'0 150px', display:'flex', flexDirection:'column', justifyContent:'center', opacity:1 - exit, transform:`translateY(${-exit*18}px)`}}>
+    {voice?.hook && welcome < 1 && <HookOpen data={data} voice={voice} t={t} fade={1 - welcome}/>}
+    <div style={{position:'absolute', inset:0, padding:'0 150px', display:'flex', flexDirection:'column', justifyContent:'center', opacity:(1 - exit)*welcome, transform:`translateY(${-exit*18}px)`}}>
       {/* Channel sting: the logo (or brand monogram) pops in beside the channel label. */}
       <div style={{display:'flex', alignItems:'center', gap:22}}>
-        <BrandMark data={data} size={voice ? 110 : 86} t={t} accent={colors.accent} ink={colors.ink}/>
-        <div style={{fontSize:24, letterSpacing:6, fontWeight:800, color:colors.accent, opacity:voice ? easeOut((t - .2)/.5) : title}}>{data.style?.brand ?? 'VISUALFORGE / LEARN'}</div>
+        <BrandMark data={data} size={voice ? 110 : 86} t={t} start={hookEnd} accent={colors.accent} ink={colors.ink}/>
+        <div style={{fontSize:24, letterSpacing:6, fontWeight:800, color:colors.accent, opacity:voice ? easeOut((t - hookEnd - .2)/.5) : title}}>{data.style?.brand ?? 'VISUALFORGE / LEARN'}</div>
       </div>
       <div style={{fontSize:fit.fontSize, lineHeight:1.08, fontWeight:750, letterSpacing:-2, marginTop:22, opacity:title, transform:`translateY(${(1-title)*30}px)`}}>
         {fit.lines.map((line, i) => <div key={i}>{line}</div>)}
@@ -91,7 +123,8 @@ export function IntroScene({data}:{data:VideoData}) {
         <TopicList titles={topics} t={t} start={at + .75} step={.22} colors={colors} mark="number"/>
       </>}
     </div>
-    {voice && <BookendCaption voice={voice} t={t} colors={colors}/>}
+    {/* The hook already shows its words large, so captions start with the welcome. */}
+    {voice && t >= hookEnd - .1 && <BookendCaption voice={voice} t={t} colors={colors}/>}
   </AbsoluteFill>;
 }
 
