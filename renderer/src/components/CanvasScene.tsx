@@ -1,6 +1,6 @@
 import {AbsoluteFill, useCurrentFrame, useVideoConfig} from 'remotion';
 import type {Scene, VideoData} from '../types';
-import {along, arrowEnds, BG, BOX_SUB, BOX_TITLE, boxSize, BUBBLE, bubbleSize, canvasCamera, COLORS, fitText, PANEL, PILL, placed, plotMapper, reveal, SIZES, tableSize, textWidth, treeLayout, wrap, type CanvasElement, type PlacedNode} from '../canvas';
+import {along, arrowEnds, BG, BOX_SUB, BOX_TITLE, boxSize, BUBBLE, bubbleSize, canvasCamera, COLORS, fitText, PANEL, PILL, placed, plotMapper, reveal, SIZES, tableSize, gridRows, textWidth, treeLayout, wrap, type CanvasElement, type PlacedNode} from '../canvas';
 import {Caption} from './Caption';
 import {ConceptIcon, conceptIcon} from './ConceptIcon';
 import {exitProgress, sceneSeconds} from '../transitions';
@@ -195,16 +195,68 @@ function Element({e, p, t, byId}: {e: CanvasElement; p: number; t: number; byId:
     const layers = e.layers ?? [2, 2], w = e.w ?? 800, h = e.h ?? 400, x0 = x - w/2, y0 = y - h/2, ink = color(e.color, 'cyan');
     const pos = layers.map((n, l) => Array.from({length: n}, (_, k) => [x0 + (layers.length === 1 ? w/2 : l*w/(layers.length - 1)), y0 + (k + .5)*h/n] as [number, number]));
     const layerP = (l: number) => reveal(t, e.t + l*.45, .45);
+    // A fixed pseudo-random weight per edge: thickness shows strength, colour shows sign.
+    const weight = (l: number, k: number, j: number) => {const v = Math.sin(l*12.9898 + k*78.233 + j*37.719)*43758.5453; return (v - Math.floor(v))*2 - 1;};
+    // Signal flow: a pulse leaves each layer in turn (0.5 s per layer), repeated if asked.
+    const HOP = .5, pass = layers.length*HOP + .3;
+    const hop = (l: number) => {
+      if (!e.flow) return -1;
+      for (let r = e.flow.repeat - 1; r >= 0; r--) {const q = (t - e.flow.t - r*pass - l*HOP)/HOP; if (q >= 0 && q <= 1) return q;}
+      return -1;
+    };
+    const lit = (l: number) => e.flow ? Math.max(0, ...Array.from({length: e.flow.repeat}, (_, r) => 1 - Math.abs(t - e.flow!.t - r*pass - l*HOP)/.35)) : 0;
     return <g>
       {pos.slice(1).map((col, l) => col.map((b, k) => pos[l].map((a, j) => {
-        const q = reveal(t, e.t + (l + 1)*.45 - .2, .4);
-        return q > 0 ? <path key={`${l}-${k}-${j}`} d={`M${a[0]} ${a[1]}L${a[0] + (b[0] - a[0])*q} ${a[1] + (b[1] - a[1])*q}`} stroke={COLORS.line} strokeWidth={3}/> : null;
+        const q = reveal(t, e.t + (l + 1)*.45 - .2, .4), w = weight(l, k, j);
+        return q > 0 ? <path key={`${l}-${k}-${j}`} d={`M${a[0]} ${a[1]}L${a[0] + (b[0] - a[0])*q} ${a[1] + (b[1] - a[1])*q}`}
+          stroke={e.weights ? (w > 0 ? COLORS.cyan : COLORS.pink) : COLORS.line} strokeWidth={e.weights ? 1 + 5*Math.abs(w) : 3} opacity={e.weights ? .35 + .5*Math.abs(w) : 1}/> : null;
       })))}
+      {pos.slice(1).map((col, l) => {
+        const q = hop(l);
+        return q < 0 ? null : col.map((b, k) => pos[l].map((a, j) => <circle key={`f${l}-${k}-${j}`} cx={a[0] + (b[0] - a[0])*q} cy={a[1] + (b[1] - a[1])*q} r={7}
+          fill={COLORS.yellow} opacity={.9*Math.sin(q*Math.PI) + .1}/>));
+      })}
       {pos.map((col, l) => col.map(([cx, cy], k) => {
-        const q = layerP(l);
-        return q > 0 ? <circle key={`${l}-${k}`} cx={cx} cy={cy} r={24*(.5 + .5*q)} fill={PANEL} stroke={l === 0 ? COLORS.cyan : l === layers.length - 1 ? COLORS.pink : ink} strokeWidth={5} opacity={q}/> : null;
+        const q = layerP(l), glow = lit(l);
+        return q > 0 ? <circle key={`${l}-${k}`} cx={cx} cy={cy} r={24*(.5 + .5*q)*(1 + .15*glow)} fill={glow > 0 ? `${COLORS.yellow}${Math.round(glow*160).toString(16).padStart(2, '0')}` : PANEL}
+          stroke={glow > .3 ? COLORS.yellow : l === 0 ? COLORS.cyan : l === layers.length - 1 ? COLORS.pink : ink} strokeWidth={5} opacity={q}/> : null;
       }))}
       {(e.labels ?? []).map((label, l) => pos[l] && <text key={`t${l}`} x={pos[l][0][0]} y={y0 + h + 50} textAnchor="middle" fontSize={28} fontWeight={600} fill={COLORS.muted} opacity={layerP(l)}>{label}</text>)}
+    </g>;
+  }
+  if (e.type === 'grid') {
+    // A matrix or heatmap; a window slides across it (convolution) and "reveal" shows cells in step with it.
+    const rows = gridRows(e), cell = e.cell ?? 72, cols = rows[0]?.length ?? 0, ink = color(e.color, 'cyan');
+    const nums = rows.flat().filter((v): v is number => typeof v === 'number');
+    const lo = Math.min(...nums), hi = Math.max(...nums);
+    const level = (v: number|string) => typeof v === 'number' && hi > lo ? (v - lo)/(hi - lo) : typeof v === 'number' ? .5 : 0;
+    const shown = (v: number|string) => typeof v === 'number' ? (e.decimals !== undefined ? v.toFixed(e.decimals) : Number.isInteger(v) ? String(v) : v.toFixed(1)) : v;
+    const marks = new Map((e.highlight ?? []).map(([r, c, col]) => [`${r},${c}`, color(col)]));
+    const win = e.window, size = win?.size ?? [1, 1];
+    // The window's place at time t: it glides to each path position at the start of its step.
+    let wq = 0, wr = 0, wc = 0, inWindow = (_r: number, _c: number) => false;
+    if (win && t >= win.t) {
+      const i = Math.min(win.path.length - 1, Math.floor((t - win.t)/win.step)), m = i ? Math.min(1, ((t - win.t) - i*win.step)/.22) : 1;
+      const [pr, pc] = win.path[Math.max(0, i - 1)], [nr, nc] = win.path[i];
+      wr = pr + (nr - pr)*m; wc = pc + (nc - pc)*m;
+      wq = reveal(t, win.t, .3)*(1 - reveal(t, win.t + win.path.length*win.step + .4, .4));
+      inWindow = (r, c) => wq > .5 && r >= nr && r < nr + size[0] && c >= nc && c < nc + size[1];
+    }
+    const fontSize = Math.min(30, cell*.42);
+    return <g opacity={p}>
+      {(e.colLabels ?? []).map((label, c) => <text key={`c${c}`} x={x + c*cell + cell/2} y={y - 22} textAnchor="middle" fontSize={22} fontWeight={700} fill={COLORS.muted}>{label}</text>)}
+      {(e.rowLabels ?? []).map((label, r) => <text key={`r${r}`} x={x - 14} y={y + r*cell + cell/2} textAnchor="end" dominantBaseline="central" fontSize={22} fontWeight={700} fill={COLORS.muted}>{label}</text>)}
+      {rows.map((row, r) => row.map((v, c) => {
+        const q = e.reveal ? reveal(t, e.reveal.t + (r*cols + c)*e.reveal.step, .25) : 1, mark = marks.get(`${r},${c}`), under = inWindow(r, c);
+        return <g key={`${r}-${c}`}>
+          <rect x={x + c*cell + 2} y={y + r*cell + 2} width={cell - 4} height={cell - 4} rx={Math.min(10, cell*.15)}
+            fill={e.heat ? ink : PANEL} fillOpacity={e.heat ? (.08 + .8*level(v))*q : q} stroke={mark ?? (under ? COLORS.yellow : COLORS.line)} strokeWidth={mark || under ? 4 : 2}/>
+          {q > 0 && cell >= 40 && <text x={x + c*cell + cell/2} y={y + r*cell + cell/2} textAnchor="middle" dominantBaseline="central" fontSize={fontSize} fontWeight={700}
+            fill={e.heat ? (level(v) > .55 ? BG : '#ffffff') : mark ?? '#ffffff'} opacity={q}>{shown(v)}</text>}
+        </g>;
+      }))}
+      {wq > 0 && <rect x={x + wc*cell - 3} y={y + wr*cell - 3} width={size[1]*cell + 6} height={size[0]*cell + 6} rx={12} fill={`${COLORS.yellow}22`}
+        stroke={COLORS.yellow} strokeWidth={6} opacity={wq} style={{filter: `drop-shadow(0 0 14px ${COLORS.yellow})`}}/>}
     </g>;
   }
   if (e.type === 'tree') {

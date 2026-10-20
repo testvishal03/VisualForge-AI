@@ -120,6 +120,10 @@ def make_server(port=8765, root=ROOT, directory=None):
                 if path == '/' and youtube.is_callback(query.get('state', [''])[0]):
                     # Google sends the creator back here after they allow uploads to their channel.
                     try:
+                        if query.get('error') == ['access_denied']:
+                            # Google's "Access blocked: ... has not completed the Google verification process" page ends here too.
+                            raise ValueError('Google blocked the sign-in. In Google Cloud, open Google Auth Platform (OAuth consent screen), '
+                                             'Audience: add your Google address under Test users, or choose Publish app. Then connect again.')
                         if query.get('error'):
                             raise ValueError(f"Google sign-in was not completed ({query['error'][0]}).")
                         channel = youtube.finish(query['state'][0], query.get('code', [''])[0])
@@ -135,7 +139,8 @@ def make_server(port=8765, root=ROOT, directory=None):
                 if path == '/api/config':
                     from backend.llm.gguf_llm import model_status
                     from backend.tts.kokoro_tts import RECOMMENDED_VOICE, VOICES
-                    return self.json_response({'token': token, 'model': model_status(), 'recommended_voice': RECOMMENDED_VOICE,
+                    from backend.services.series import listing as series_presets
+                    return self.json_response({'token': token, 'model': model_status(), 'recommended_voice': RECOMMENDED_VOICE, 'series_presets': series_presets(),
                                                'voices': [{'id': key, 'name': name, 'description': note} for key, (name, note, _) in VOICES.items()]})
                 sample = re.fullmatch(r'/api/voice-sample/([a-z]{2}_[a-z]+)', path)
                 if sample:
@@ -339,7 +344,7 @@ def make_server(port=8765, root=ROOT, directory=None):
                     if type(minutes) not in (int, float) or not 1 <= minutes <= 12:
                         raise ValueError('Choose a length from 1 to 12 minutes.')
                     topics = workspace.get('topics') or []
-                    return self.json_response({'topic': topic.strip(), 'prompt': episode_prompt(topic, minutes, workspace.get('name') if topics else None, topics, workspace.get('audience', 'beginners')),
+                    return self.json_response({'topic': topic.strip(), 'prompt': episode_prompt(topic, minutes, workspace.get('name') if topics else None, topics, workspace.get('audience', 'beginners'), workspace.get('series_style')),
                                                'episode': next((i + 1 for i, t in enumerate(topics) if t.casefold() == topic.strip().casefold()), None), 'total': len(topics)})
                 if path == '/api/scene-preview':
                     # A small muted render of one hand-designed scene, with timing estimated from its words.

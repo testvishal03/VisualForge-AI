@@ -155,6 +155,52 @@ class MachineLearningVisualTests(unittest.TestCase):
             with self.assertRaisesRegex(CanvasError, message):
                 validate({'elements': [bad]}, ['One.'])
 
+    def test_grid_window_reveal_and_network_flow(self):
+        image = {'type': 'grid', 'x': 100, 'y': 200, 'rows': [[0, 0, 9, 9]] * 4, 'heat': True,
+                 'window': {'at': 1, 'delay': .5, 'size': [3, 3], 'step': .4}}
+        output = {'type': 'grid', 'x': 900, 'y': 200, 'rows': [[27, 27], [27, 27]], 'reveal': {'at': 1, 'delay': .5, 'step': .4}}
+        net = {'type': 'network', 'x': 960, 'y': 800, 'w': 600, 'h': 200, 'layers': [2, 3], 'flow': {'at': 0, 'repeat': 2}}
+        rows = validate({'elements': [image, output, net]}, ['One.', 'Two.'])['elements']
+        self.assertEqual(rows[0]['window']['path'], [[0, 0], [0, 1], [1, 0], [1, 1]], 'without a path the window scans every position')
+        beats = [{'text': 'One.', 'start': 0, 'end': 2}, {'text': 'Two.', 'start': 2.5, 'end': 6}]
+        timed_rows = timed({'elements': rows}, beats)['elements']
+        self.assertEqual(timed_rows[0]['window']['t'], 3.0)
+        self.assertEqual(timed_rows[1]['reveal'], {'step': .4, 't': 3.0})
+        self.assertEqual(timed_rows[2]['flow'], {'repeat': 2, 't': 0})
+        for bad, message in [(image | {'window': {'size': [5, 5]}}, 'larger than the grid'),
+                             (image | {'window': {'path': [[3, 3]]}}, 'leaves the grid'),
+                             (image | {'rows': [[1, 2], [3]]}, 'equal rows'),
+                             (image | {'rowLabels': ['a']}, 'one label per row'),
+                             (net | {'reveal': {'at': 0}}, 'unknown reveal')]:
+            with self.assertRaisesRegex(CanvasError, message):
+                validate({'elements': [bad]}, ['One.'])
+
+    def test_relu_and_tanh_curves(self):
+        plot = self.plot | {'xRange': [-2, 2], 'yRange': [-1, 2]}
+        relu, leaky, tanh = validate({'elements': [plot, {'type': 'curve', 'plot': 'p', 'shape': {'type': 'relu'}},
+                                                   {'type': 'curve', 'plot': 'p', 'shape': {'type': 'relu', 'slope': .1}},
+                                                   {'type': 'curve', 'plot': 'p', 'shape': {'type': 'tanh'}}]}, ['One.'])['elements'][1:]
+        self.assertIn([0.0, 0.0], relu['data'], 'the corner is sampled exactly')
+        self.assertEqual(relu['data'][0][1], 0)
+        self.assertAlmostEqual(leaky['data'][0][1], -.2)
+        self.assertAlmostEqual(tanh['data'][-1][1], .964, places=3)
+
+    def test_series_guides_reach_the_claude_prompt(self):
+        from backend.services.claude_prompt import episode_prompt
+        from backend.services.series import PRESETS
+        prompt = episode_prompt('Backpropagation', 5, 'Deep Learning Visualized', PRESETS['deep-learning']['topics'], series='deep-learning')
+        self.assertIn('"flow"', prompt)
+        self.assertIn('episode 8 of 20', prompt)
+        self.assertIn('yellow = the model', episode_prompt('Backpropagation', 5, 'Any', ['Backpropagation', 'Next']))
+
+    def test_the_deep_learning_example_is_valid(self):
+        from backend.services.director import script_to_video, sentences
+        narration, specs, errors = extract((ROOT / 'data/examples/dl-neurons-convolution-attention-visual.txt').read_text(encoding='utf-8'))
+        self.assertEqual(errors, [])
+        video = script_to_video('Deep learning', narration, keep_paragraphs=True)
+        for scene, spec in zip(video.scenes, specs):
+            validate(spec, sentences(scene.narration))
+
     def test_the_trees_clusters_and_folds_example_is_valid(self):
         from backend.services.director import script_to_video, sentences
         narration, specs, errors = extract((ROOT / 'data/examples/ml-trees-clusters-folds-visual.txt').read_text(encoding='utf-8'))

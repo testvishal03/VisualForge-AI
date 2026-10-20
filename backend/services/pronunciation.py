@@ -22,6 +22,10 @@ DEFAULTS = {
     'logits': 'lowjits',
     'ONNX': 'onyx',
     'vs': 'versus',
+    'LSTMs': 'L-S-T-Ems',
+    'GELU': 'jee-loo',
+    'CIFAR': 'sigh-far',
+    'seq2seq': 'seek-to-seek',
 }
 
 MAX_ENTRIES = 200
