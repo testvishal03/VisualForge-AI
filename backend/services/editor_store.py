@@ -219,15 +219,30 @@ def artifact_key(document, version, uid=None):
     return fingerprint([document['title'], len(document['scenes']), index, scene, version])
 
 
-def quality(document):
+_REVIEWS = {}
+
+
+def _document_review(document):
+    """The checks that depend only on the document, kept by its fingerprint: the studio shows the same
+    project every couple of seconds, and comparing every pair of scenes is slow."""
     from backend.services.scene_direction import visual_issues
-    result=review_video(validate_document(document))
-    # Drafting rejects weak/repeated AI prose so it can try again. Export must
-    # preserve authored scripts, where repetition may be an intentional recap.
-    for issue in result['issues']:
-        if issue['code'] in {'repeated_explanation', 'weak_example'}:
-            issue['severity'] = 'warning'
-    result['issues'].extend(visual_issues(document))
+    key = fingerprint(document)
+    if key not in _REVIEWS:
+        result=review_video(validate_document(document))
+        # Drafting rejects weak/repeated AI prose so it can try again. Export must
+        # preserve authored scripts, where repetition may be an intentional recap.
+        for issue in result['issues']:
+            if issue['code'] in {'repeated_explanation', 'weak_example'}:
+                issue['severity'] = 'warning'
+        result['issues'].extend(visual_issues(document))
+        if len(_REVIEWS) >= 64:
+            _REVIEWS.pop(next(iter(_REVIEWS)))
+        _REVIEWS[key] = result
+    return copy.deepcopy(_REVIEWS[key])
+
+
+def quality(document):
+    result=_document_review(document)
     from backend.services.worked_examples import narration_issues,model_dependency,read_result,ROOT
     model=model_dependency(document)
     from backend.services.code_examples import narration_issues as demonstration_issues

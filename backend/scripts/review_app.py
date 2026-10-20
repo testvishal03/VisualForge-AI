@@ -531,6 +531,9 @@ if __name__ == '__main__':
     server = make_server(args.port)
     # Only the studio works through the episode queue; tests and make_video.py never start it.
     server.episode_queue.start()
+    # The grammar parser takes about half a minute to load; load it now, not when the first project opens.
+    from backend.services.key_terms import parser
+    threading.Thread(target=parser, name='warm-parser', daemon=True).start()
     print(f'VisualForge review editor: http://127.0.0.1:{server.server_port}', flush=True)
     try:
         server.serve_forever()

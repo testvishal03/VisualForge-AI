@@ -63,8 +63,7 @@ def validate(block):
     if not isinstance(tags, list) or any(not isinstance(t, str) or not t.strip() for t in tags):
         raise ValueError('tags must be a list of words or phrases')
     tags = list(dict.fromkeys(t.strip().strip('#') for t in tags if t.strip().strip('#')))
-    while tags and len(','.join(tags)) > TAGS_LIMIT:
-        tags.pop()  # YouTube counts at most 500 characters of tags; the least important come last
+    tags = fit_tags(tags)
     hashtags = block.get('hashtags', [])
     if not isinstance(hashtags, list) or len(hashtags) > 15 or any(not isinstance(h, str) for h in hashtags):
         raise ValueError('hashtags must list up to 15 words')
@@ -102,6 +101,19 @@ def shorts(specs):
             row['title'] = spec['title'].strip()
         clean.append(row)
     return clean
+
+
+def tags_length(tags):
+    """Characters YouTube counts for a tag list: commas between tags, and quotes around a tag with spaces."""
+    return sum(len(t) + (2 if ' ' in t else 0) for t in tags) + max(0, len(tags) - 1)
+
+
+def fit_tags(tags):
+    """The leading tags that fit YouTube's 500 characters; the least important come last and are dropped."""
+    kept = list(tags)
+    while kept and tags_length(kept) > TAGS_LIMIT:
+        kept.pop()
+    return kept
 
 
 def hook(spec):

@@ -21,15 +21,21 @@ function element(tag, text, className) {
   return e;
 }
 async function api(path, body) {
-  const r = await fetch(path, {
-    method: body === undefined ? "GET" : "POST",
-    headers:
-      body === undefined
-        ? {}
-        : { "Content-Type": "application/json", "X-Editor-Token": state.token },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await r.json();
+  let r;
+  try {
+    r = await fetch(path, {
+      method: body === undefined ? "GET" : "POST",
+      headers:
+        body === undefined
+          ? {}
+          : { "Content-Type": "application/json", "X-Editor-Token": state.token },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    // The browser only says "Failed to fetch"; the usual cause is that the studio window was closed.
+    throw new Error("Can't reach the VisualForge studio. Check that its window is still running, then reload this page.");
+  }
+  const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || "Request failed");
   return data;
 }

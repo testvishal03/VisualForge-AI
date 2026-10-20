@@ -29,6 +29,9 @@ def start_script_project(store, jobs, *, workspace_id, text, title=None, profile
     text, seo, seo_problem = seo_block.extract(text)
     if seo_problem:
         raise ValueError(seo_problem)
+    if not title and seo and seo.get('titles'):
+        # The recommended YouTube title names the project, not the script's first sentence.
+        title = normalize_topic(seo['titles'][0])
     text, specs, problems = extract(text)
     if problems:
         raise ValueError(f'Scene {problems[0][0]} visual: {problems[0][1]}')

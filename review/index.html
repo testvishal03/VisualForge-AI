@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>VisualForge - Video studio</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23173044'/%3E%3Ctext x='32' y='42' font-family='Segoe UI,Arial' font-size='28' font-weight='800' text-anchor='middle' fill='%23ffffff'%3EVF%3C/text%3E%3C/svg%3E" />
     <link rel="stylesheet" href="/style.css" />
     <script src="/app.js" defer></script>
     <script src="/storyboard.js" defer></script>
@@ -123,11 +124,11 @@
 <div class="result-actions"><button id="yt-client-save" type="button" class="secondary">Save OAuth client</button></div>
 <p class="helper">Public uploads: YouTube keeps videos uploaded through a new API project <b>private</b> until the project passes Google's free YouTube API audit (request it from the API's quota page). Until then, VisualForge reports what YouTube actually applied.</p></div>
 <div id="yt-connect" hidden><div class="result-actions"><button id="yt-connect-btn" type="button" class="primary">Connect YouTube channel</button><button id="yt-client-reset" type="button" class="text-button">Replace OAuth client</button></div><p class="helper">Opens Google sign-in in a new tab. After you allow access, come back here.</p></div>
-<div id="yt-ready" hidden><p class="helper">Channel: <b id="yt-channel"></b> <button id="yt-disconnect" type="button" class="text-button">Disconnect</button></p>
+<div id="yt-ready" hidden><p class="helper">Channel: <b id="yt-channel"></b> <button id="yt-disconnect" type="button" class="text-button">Disconnect</button></p><p id="yt-channel-error" class="yt-error" role="alert" hidden></p>
 <div class="yt-form"><label>Title<select id="yt-title"></select></label><label>Privacy<select id="yt-privacy"><option value="public">Public</option><option value="unlisted">Unlisted</option><option value="private">Private</option></select></label></div>
-<label class="check" id="yt-playlist-row"><input type="checkbox" id="yt-playlist" checked /> Add to the playlist <b id="yt-playlist-name"></b> (created if missing)</label>
+<label class="check" id="yt-playlist-row"><input type="checkbox" id="yt-playlist" checked /><span>Add to the playlist <b id="yt-playlist-name"></b> (created if missing)</span></label>
 <label class="check" id="yt-captions-row"><input type="checkbox" id="yt-captions" checked /> Add the English subtitles (word-timed; YouTube indexes them for search)</label>
-<label class="check" id="yt-shorts-row"><input type="checkbox" id="yt-shorts" checked /> Upload the <span id="yt-shorts-count"></span> Shorts too, each linking to the full video</label>
+<label class="check" id="yt-shorts-row"><input type="checkbox" id="yt-shorts" checked /><span>Upload the <span id="yt-shorts-count"></span> Shorts too, each linking to the full video</span></label>
 <div class="result-actions"><button id="yt-upload" type="button" class="primary">Upload to YouTube</button><span id="yt-progress" class="helper" role="status" aria-live="polite"></span></div></div>
 <div id="yt-done" hidden><ul id="yt-links" class="yt-links"></ul><ul id="yt-notes" class="helper"></ul></div></div></section><p class="helper" id="creator-footnote">Your playlist advances only when you mark this video finished. This does not publish it to YouTube.</p><details class="creator-more"><summary>More options</summary><button id="creator-settings" class="secondary">Workspace settings</button><button id="creator-delete" class="danger">Permanently delete this video</button></details>
         </section>

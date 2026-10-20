@@ -210,5 +210,7 @@ def present(jobs, project, result):
     if record.get('seo'):
         from backend.services.seo import title_notes
         result['publish']['titles'] = [{'text': t, 'chars': len(t), 'notes': title_notes(t)} for t in record['seo']['titles']]
-        result['publish']['tags'] = record['seo']['tags']
+        from backend.services.seo import fit_tags, tags_length
+        result['publish']['tags'] = fit_tags(record['seo']['tags'])  # exactly what the upload sends
+        result['publish']['tags_chars'] = tags_length(result['publish']['tags'])
     return result

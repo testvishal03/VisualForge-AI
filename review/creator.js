@@ -31,7 +31,7 @@ function renderScriptCheck(r){
   const box=$('script-check');box.replaceChildren();box.hidden=false;
   const counts=['error','warning'].map(l=>r.issues.filter(i=>i.level===l).length);
   const minutes=r.minutes>=1?`about ${r.minutes} min`:`about ${Math.round(r.minutes*60)} s`;
-  box.append(element('h3',`Script check · ${r.scenes||0} scene${r.scenes===1?'':'s'} · ${minutes} of narration`));
+  box.append(element('h3',r.scenes?`Script check · ${r.scenes} scene${r.scenes===1?'':'s'} · ${minutes} of narration`:`Script check · ${minutes} of narration`));
   if(r.estimate){
     const e=r.estimate,m=Math.max(1,Math.round(e.seconds/60)),p=e.parts,mins=s=>s<90?`${Math.round(s)} s`:`${Math.round(s/60)} min`;
     box.append(element('p',`Generating takes about ${m} min on this computer (visual planning ${mins(p.planning)}, voice ${mins(p.voice)}, rendering ${mins(p.render)}). Edits later re-render only the scenes that change.`,'check-estimate'));
@@ -132,6 +132,9 @@ function renderCreator(){
   const player=$('creator-player');player.hidden=!url;
   $('creator-placeholder').hidden=!!url;
   if(url&&player.getAttribute('src')!==url)player.src=url;
+  // The cover shows before playback; otherwise the first frame (often dark) would.
+  const poster=project.publish?.thumbnail_url;
+  if(poster&&player.getAttribute('poster')!==poster)player.poster=poster;else if(!poster)player.removeAttribute('poster');
   if(!url&&player.hasAttribute('src')){player.pause();player.removeAttribute('src');player.load();}
   const failed=job?.status==='failed',cancelled=job?.status==='cancelled';
   $('creator-placeholder-title').textContent=running?'Your video is taking shape':failed?'Let’s get your video finished':cancelled?'Generation cancelled':'Ready for the next step';
@@ -352,7 +355,7 @@ function renderShorts(kit,project){
   shorts.forEach((short,i)=>{
     const item=element('figure');
     if(short.url){
-      const video=element('video');video.src=short.url;video.controls=true;video.preload='metadata';item.append(video);
+      const video=element('video');video.src=short.url+'#t=0.8';video.controls=true;video.preload='metadata';item.append(video);
       const caption=element('figcaption');caption.append(element('strong',short.hook));
       const link=element('a','Download','secondary');link.href=short.url;link.download=`${stem}-short-${i+1}.mp4`;caption.append(link);
       item.append(caption);
@@ -371,7 +374,9 @@ async function loadYouTube(project){
   $('yt-setup').hidden=yt.configured;
   $('yt-connect').hidden=!yt.configured||yt.connected;
   $('yt-ready').hidden=!yt.connected;
-  $('yt-channel').textContent=yt.channel?.title||'connected';
+  $('yt-channel').textContent=yt.channel?.title||(yt.channel_error?'signed in, but the channel could not be read':'connected');
+  $('yt-channel-error').hidden=!yt.channel_error;
+  $('yt-channel-error').textContent=yt.channel_error?`${yt.channel_error} If it says the API is disabled or not used, enable "YouTube Data API v3" for your Google Cloud project, wait a minute, and reload.`:'';
   const done=yt.uploaded||(mine&&yt.upload.result)||null;
   $('yt-done').hidden=!done;
   if(done){
@@ -427,7 +432,8 @@ function renderSeo(kit){
     li.append(copy);list.append(li);
   }
   $('publish-tags').value=(kit.tags||[]).join(', ');
-  $('publish-tags-note').textContent=`${(kit.tags||[]).length} tags, ${$('publish-tags').value.length}/500 characters`;
+  // YouTube's own count: commas between tags and quotes around tags with spaces.
+  $('publish-tags-note').textContent=`${(kit.tags||[]).length} tags, ${kit.tags_chars??$('publish-tags').value.length}/500 characters as YouTube counts them`;
 }
 async function copyText(text,button){
   try{await navigator.clipboard.writeText(text);const label=button.textContent;button.textContent='Copied';setTimeout(()=>{button.textContent=label;},1500);}

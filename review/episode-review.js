@@ -15,7 +15,7 @@ function renderEpisodeReview(){
     const controls=element('div',undefined,'story-preview-controls'),select=element('select');select.setAttribute('aria-label','Preview starting scene');
     for(const [index,row] of report.scenes.entries()){const option=element('option',`${index+1}. ${row.title}`);option.value=row.uid;select.append(option);}
     select.value=storyStartUid||p.story_preview?.start_uid||report.scenes[0]?.uid||'';select.onchange=()=>{storyStartUid=select.value;};
-    const generate=element('button','Generate two-minute preview');generate.onclick=()=>guarded(async()=>{
+    const generate=element('button','Generate two-minute preview','secondary');generate.onclick=()=>guarded(async()=>{
       if(state.dirty||state.reviewDirty)throw new Error('Save your script edits before previewing the episode.');
       storyStartUid=select.value;await api(`/api/projects/${p.id}/task`,{revision:p.revision,action:'story_preview',uid:storyStartUid});state.busy=true;await poll();
     });controls.append(select,generate);area.append(controls);
