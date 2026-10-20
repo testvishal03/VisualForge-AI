@@ -365,8 +365,32 @@ function renderShorts(kit,project){
 }
 
 /** Title options and tags written with the script: each title copies with one click. */
-/** Upload to YouTube: one-time OAuth setup, then video, thumbnail, playlist and Shorts in one click. */
-let youtubeProject=null,youtubeTimer=null;
+/** Upload to YouTube: one-time OAuth setup; then video, thumbnail, subtitles, playlist and Shorts; then edit, schedule or delete them. */
+let youtubeProject=null,youtubeTimer=null,youtubePlaylists=null,youtubeEditing=null;
+/** "2026-10-24T18:30" in the viewer's time zone, as YouTube's UTC time; and back. */
+const toUtc=local=>local?new Date(local).toISOString().replace(/\.\d{3}Z$/,'Z'):null;
+const toLocal=utc=>{if(!utc)return '';const d=new Date(utc),pad=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;};
+const whenText=utc=>new Date(utc).toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+/** Visibility picker: "scheduled" reveals the date input and defaults it to tomorrow at this hour. */
+function scheduleToggle(select,row,input){
+  select.onchange=()=>{row.hidden=select.value!=='scheduled';if(!row.hidden&&!input.value){const d=new Date(Date.now()+864e5);d.setMinutes(0,0,0);input.value=toLocal(d.toISOString());}};
+  select.onchange();
+}
+scheduleToggle($('yt-privacy'),$('yt-schedule-row'),$('yt-publish-at'));
+scheduleToggle($('yt-edit-privacy'),$('yt-edit-schedule-row'),$('yt-edit-publish-at'));
+const visibility=(select,input)=>select.value==='scheduled'?{privacy:'private',publish_at:toUtc(input.value)}:{privacy:select.value,publish_at:null};
+
+/** Playlist choice: the workspace's own playlist if it exists, any existing playlist, a new one, or none. */
+async function loadPlaylists(project){
+  const choice=$('yt-playlist-choice'),w=state.spaces?.find(w=>w.id===project.workspace?.id);
+  if(!youtubePlaylists){try{youtubePlaylists=(await api('/api/youtube/playlists')).playlists;}catch{youtubePlaylists=[];}}
+  const options=[['',"Don't add to a playlist"],...youtubePlaylists.map(pl=>[pl.id,`${pl.title} (${pl.count} video${pl.count===1?'':'s'})`]),['new','+ New playlist…']];
+  choice.replaceChildren(...options.map(([value,label])=>{const o=element('option',label);o.value=value;return o;}));
+  const own=w?.kind==='series'&&youtubePlaylists.find(pl=>pl.title.trim().toLowerCase()===w.name.trim().toLowerCase());
+  choice.value=own?own.id:w?.kind==='series'?'new':'';
+  $('yt-new-playlist').value=w?.kind==='series'?w.name:'';
+  choice.onchange=()=>{$('yt-new-playlist-row').hidden=choice.value!=='new';};choice.onchange();
+}
 async function loadYouTube(project){
   youtubeProject=project;
   const yt=await api(`/api/youtube?project=${project.id}`);
@@ -377,32 +401,71 @@ async function loadYouTube(project){
   $('yt-channel').textContent=yt.channel?.title||(yt.channel_error?'signed in, but the channel could not be read':'connected');
   $('yt-channel-error').hidden=!yt.channel_error;
   $('yt-channel-error').textContent=yt.channel_error?`${yt.channel_error} If it says the API is disabled or not used, enable "YouTube Data API v3" for your Google Cloud project, wait a minute, and reload.`:'';
-  const done=yt.uploaded||(mine&&yt.upload.result)||null;
-  $('yt-done').hidden=!done;
-  if(done){
-    const links=$('yt-links');links.replaceChildren();
-    const link=(label,url,privacy)=>{const li=element('li');const a=element('a',label);a.href=url;a.target='_blank';a.rel='noopener';li.append(a,element('span',` (${privacy})`,'helper'));links.append(li);};
-    link(`Video: ${done.title}`,done.url,done.privacy);
-    (done.shorts||[]).forEach(s=>link(`Short: ${s.title}`,s.url,s.privacy));
-    $('yt-notes').replaceChildren(...(done.notes||[]).map(n=>element('li',n)));
-  }
+  if(yt.connected&&!yt.channel_error&&!$('yt-playlist-choice').options.length)await loadPlaylists(project);
+  renderUploaded(yt.uploaded||(mine&&yt.upload.result)||null);
   $('yt-upload').disabled=running;
-  $('yt-upload').textContent=done?'Upload again':'Upload to YouTube';
+  $('yt-upload').textContent=yt.uploaded?.video_id?'Upload again (as a new video)':'Upload to YouTube';
   $('yt-progress').textContent=running?`${mine?'':'Another video: '}${yt.upload.step} ${yt.upload.percent}%`:mine&&yt.upload.status==='failed'?`Upload failed: ${yt.upload.error}`:'';
   clearTimeout(youtubeTimer);
-  if(running)youtubeTimer=setTimeout(()=>guarded(()=>loadYouTube(youtubeProject)),3000);
+  if(running)youtubeTimer=setTimeout(()=>loadYouTube(youtubeProject).catch(e=>message(e.message)),3000);
 }
+/** The episode and its Shorts as they are on YouTube, each with Edit and Delete. */
+function renderUploaded(done){
+  const items=done?[...(done.video_id?[{...done,kind:'Video'}]:[]),...(done.shorts||[]).map(s=>({...s,kind:'Short'}))]:[];
+  $('yt-done').hidden=!items.length&&!done?.notes?.length;
+  const links=$('yt-links');links.replaceChildren();
+  for(const item of items){
+    const li=element('li',null,'yt-item');
+    const a=element('a',`${item.kind}: ${item.title}`);a.href=item.url;a.target='_blank';a.rel='noopener';
+    const badge=item.missing?'deleted in YouTube Studio':item.publish_at&&item.privacy==='private'?`scheduled · ${whenText(item.publish_at)}`:item.privacy;
+    li.append(a,element('span',badge,`yt-badge ${item.missing?'missing':item.publish_at&&item.privacy==='private'?'scheduled':item.privacy}`));
+    if(item.views!==undefined)li.append(element('span',`${item.views} views`,'helper'));
+    if(!item.missing){
+      const edit=element('button','Edit','text-button');edit.type='button';edit.onclick=()=>guarded(()=>openEdit(item));
+      const del=element('button','Delete','text-button danger-text');del.type='button';
+      del.onclick=()=>guarded(async()=>{
+        if(prompt(`Delete "${item.title}" from YouTube? This cannot be undone. Type DELETE to confirm.`)!=='DELETE')return;
+        const r=await api(`/api/projects/${youtubeProject.id}/youtube/${item.video_id}/delete`,{});renderUploaded(r.uploaded);
+      });
+      li.append(edit,del);
+    }
+    links.append(li);
+  }
+  $('yt-notes').replaceChildren(...(done?.notes||[]).map(n=>element('li',n)));
+}
+async function openEdit(item){
+  const info=await api(`/api/projects/${youtubeProject.id}/youtube/${item.video_id}/details`,{});
+  youtubeEditing=item.video_id;
+  $('yt-edit-heading').textContent=`Edit ${item.kind.toLowerCase()} on YouTube`;
+  $('yt-edit-title').value=info.title;$('yt-edit-description').value=info.description;$('yt-edit-tags').value=(info.tags||[]).join(', ');
+  const scheduled=info.privacy==='private'&&info.publish_at;
+  $('yt-edit-privacy').value=scheduled?'scheduled':info.privacy;$('yt-edit-publish-at').value=scheduled?toLocal(info.publish_at):'';
+  $('yt-edit-privacy').onchange();$('yt-edit-note').textContent='';
+  $('yt-edit').hidden=false;$('yt-edit').scrollIntoView({behavior:'smooth',block:'center'});
+}
+$('yt-edit-cancel').onclick=()=>{$('yt-edit').hidden=true;youtubeEditing=null;};
+$('yt-edit').onsubmit=e=>{e.preventDefault();guarded(async()=>{
+  const tags=$('yt-edit-tags').value.split(',').map(t=>t.trim()).filter(Boolean);
+  const r=await api(`/api/projects/${youtubeProject.id}/youtube/${youtubeEditing}/update`,{title:$('yt-edit-title').value,description:$('yt-edit-description').value,tags,...visibility($('yt-edit-privacy'),$('yt-edit-publish-at'))});
+  renderUploaded(r.uploaded);$('yt-edit').hidden=true;youtubeEditing=null;
+});};
+$('yt-refresh').onclick=()=>guarded(async()=>{
+  const id=(await api(`/api/youtube?project=${youtubeProject.id}`)).uploaded;
+  const any=id?.video_id||id?.shorts?.[0]?.video_id;if(!any)return;
+  const r=await api(`/api/projects/${youtubeProject.id}/youtube/${any}/refresh`,{});renderUploaded(r.uploaded);
+});
 function renderYouTube(project,kit){
   $('publish-youtube').hidden=false;
   const titles=(kit.titles||[]).map(t=>t.text);if(!titles.length)titles.push(state.doc?.title||project.topic);
   const select=$('yt-title');
   if([...select.options].map(o=>o.value).join('|')!==titles.join('|'))select.replaceChildren(...titles.map(t=>{const o=element('option',t);o.value=t;return o;}));
-  const w=state.spaces?.find(w=>w.id===project.workspace?.id);
-  $('yt-playlist-row').hidden=w?.kind!=='series';$('yt-playlist-name').textContent=w?.name||'';
   $('yt-captions-row').hidden=!kit.captions_url;
   const shorts=(kit.shorts||[]).filter(s=>s.url).length;
   $('yt-shorts-row').hidden=!shorts;$('yt-shorts-count').textContent=String(shorts);
-  if(youtubeProject?.id!==project.id)guarded(()=>loadYouTube(project));
+  if(youtubeProject?.id!==project.id){
+    // Loaded directly, not through guarded(): opening a project is itself guarded, which would skip this silently.
+    youtubeProject=project;$('yt-playlist-choice').replaceChildren();loadYouTube(project).catch(e=>message(e.message));
+  }
 }
 $('yt-client-save').onclick=()=>guarded(async()=>{await api('/api/youtube/client',{json:$('yt-client').value});$('yt-client').value='';await loadYouTube(youtubeProject);});
 $('yt-client-reset').onclick=()=>{$('yt-setup').hidden=false;$('yt-connect').hidden=true;};
@@ -413,13 +476,19 @@ $('yt-connect-btn').onclick=()=>guarded(async()=>{
   const check=async()=>{const yt=await api(`/api/youtube?project=${youtubeProject.id}`);if(yt.connected)await loadYouTube(youtubeProject);else if(Date.now()<until)setTimeout(()=>check().catch(()=>{}),3000);};
   setTimeout(()=>check().catch(()=>{}),3000);
 });
-$('yt-disconnect').onclick=()=>guarded(async()=>{if(!confirm('Disconnect this YouTube channel from VisualForge?'))return;await api('/api/youtube/disconnect',{});await loadYouTube(youtubeProject);});
+$('yt-disconnect').onclick=()=>guarded(async()=>{if(!confirm('Disconnect this YouTube channel from VisualForge?'))return;await api('/api/youtube/disconnect',{});youtubePlaylists=null;await loadYouTube(youtubeProject);});
 $('yt-upload').onclick=()=>guarded(async()=>{
-  const p=youtubeProject,privacy=$('yt-privacy').value;
-  if(!confirm(`Upload "${$('yt-title').value}" to YouTube as ${privacy}${!$('yt-shorts-row').hidden&&$('yt-shorts').checked?' with its Shorts':''}?`))return;
-  await api(`/api/projects/${p.id}/youtube`,{title:$('yt-title').value,privacy,playlist:!$('yt-playlist-row').hidden&&$('yt-playlist').checked,captions:!$('yt-captions-row').hidden&&$('yt-captions').checked,shorts:!$('yt-shorts-row').hidden&&$('yt-shorts').checked});
+  const p=youtubeProject,choice=$('yt-playlist-choice').value,v=visibility($('yt-privacy'),$('yt-publish-at'));
+  if($('yt-privacy').value==='scheduled'&&!v.publish_at)throw new Error('Choose the date and time to publish.');
+  const shown=v.publish_at?`scheduled for ${whenText(v.publish_at)}`:v.privacy;
+  if(!confirm(`Upload "${$('yt-title').value}" to YouTube (${shown})${!$('yt-shorts-row').hidden&&$('yt-shorts').checked?' with its Shorts':''}?`))return;
+  await api(`/api/projects/${p.id}/youtube`,{title:$('yt-title').value,...v,
+    ...(choice==='new'?{new_playlist:$('yt-new-playlist').value}:choice?{playlist_id:choice}:{}),
+    captions:!$('yt-captions-row').hidden&&$('yt-captions').checked,shorts:!$('yt-shorts-row').hidden&&$('yt-shorts').checked});
+  youtubePlaylists=null;  // the new video may have created a playlist
   await loadYouTube(p);
 });
+
 function renderSeo(kit){
   const box=$('publish-seo');box.hidden=!kit.titles?.length;
   if(box.hidden)return;

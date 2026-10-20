@@ -51,6 +51,8 @@ function message(text) {
     }
     error.textContent = dialog.open ? text || "" : "";
     error.hidden = !error.textContent;
+    // A long dialog is usually scrolled down when its Save fails; bring the reason into view.
+    if (!error.hidden) error.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 }
 function scene() {
@@ -123,7 +125,14 @@ function dirty() {
   renderMedia();
 }
 async function guarded(fn) {
-  if (state.pending) return;
+  if (state.pending) {
+    // A click while another action finishes would otherwise do nothing at all; say why.
+    if (window.event?.isTrusted) {
+      message("Please wait: the previous action is still finishing.");
+      setTimeout(() => { if ($("message").textContent.startsWith("Please wait")) message(""); }, 2500);
+    }
+    return;
+  }
   state.pending = true;
   message("");
   lockControls();
@@ -1078,19 +1087,44 @@ function showLogo(uri) {
   else $("space-logo-preview").removeAttribute("src");
   $("space-logo-clear").hidden = !uri;
 }
-$("space-logo").onchange = (e) => guarded(async () => {
-  const file = e.target.files[0];
-  e.target.value = "";
-  if (!file) return;
-  if (file.size > 220 * 1024) throw new Error("Choose a logo of at most 220 KB (a 512x512 PNG is plenty).");
-  const uri = await new Promise((resolve, reject) => {
+/** Any logo image, made square and at most 512 px, as a PNG (or JPEG if the PNG is still large), so its size never blocks saving. */
+async function logoDataUri(file) {
+  const read = (blob) => new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
     reader.onerror = () => reject(new Error("The logo file could not be read."));
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(blob);
   });
-  showLogo(uri);
-});
+  const original = await read(file);
+  if (file.type === "image/svg+xml" && original.length < 280000) return original;  // vector logos stay sharp
+  const image = await new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("This file is not an image the browser can open. Use PNG, JPEG, WebP or SVG."));
+    img.src = original;
+  });
+  const side = Math.min(512, Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = side;
+  // Fit the whole logo inside the square (the intro shows it in a circle).
+  const scale = side / Math.max(image.naturalWidth, image.naturalHeight);
+  const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
+  canvas.getContext("2d").drawImage(image, (side - w) / 2, (side - h) / 2, w, h);
+  const png = canvas.toDataURL("image/png");
+  return png.length < 280000 ? png : canvas.toDataURL("image/jpeg", 0.88);
+}
+$("space-logo").onchange = (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  // Errors show next to the picker: the dialog's own message sits at its top, out of view down here.
+  const note = $("space-logo-note");
+  note.textContent = "Preparing the logo…";
+  logoDataUri(file).then((uri) => {
+    showLogo(uri);
+    note.textContent = `Logo ready (${Math.round(uri.length * 0.75 / 1024)} KB). Save the workspace to use it.`;
+  }).catch((error) => { note.textContent = error.message; });
+};
 $("space-logo-clear").onclick = () => showLogo("");
 /** Dictionary lines `word = how to say it`; the server checks the spelling rules. */
 function pronunciations() {

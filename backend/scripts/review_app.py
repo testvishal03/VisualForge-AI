@@ -19,7 +19,7 @@ from backend.schemas.video_schema import VideoScript, words
 from backend.services.editor_store import EditorStore, document_from_video, quality
 from backend.services.editor_jobs import EditorJobs
 from backend.services.episode_queue import EpisodeQueue, start_script_project
-from backend.services.youtube import Uploads, YouTube, YouTubeError, episode_plan, uploaded
+from backend.services.youtube import Uploads, YouTube, YouTubeError, details as video_details, episode_plan, manage as manage_video, uploaded
 from backend.services.incremental_audio import cached_speech
 from backend.services.director import script_to_video, build_direction
 
@@ -130,6 +130,11 @@ def make_server(port=8765, root=ROOT, directory=None):
                         return self.page_response('YouTube connected', f"VisualForge can now upload to \"{channel['title']}\". Close this tab and return to the studio.")
                     except (ValueError, YouTubeError, OSError) as exc:
                         return self.page_response('YouTube was not connected', str(exc), 400)
+                if path == '/api/youtube/playlists':
+                    try:
+                        return self.json_response({'playlists': youtube.playlists()})
+                    except (YouTubeError, OSError) as exc:
+                        return self.json_response({'error': str(exc)[:300]}, 400)
                 if path == '/api/youtube':
                     project_id = query.get('project', [''])[0]
                     done = uploaded(store.folder(project_id)) if project_id else None
@@ -364,6 +369,13 @@ def make_server(port=8765, root=ROOT, directory=None):
                 if path == '/api/youtube/disconnect':
                     youtube.disconnect()
                     return self.json_response(youtube.status())
+                video_action = re.fullmatch(r'/api/projects/([a-f0-9]{12})/youtube/([A-Za-z0-9_-]{2,64})/(details|update|delete|refresh)', path)
+                if video_action:
+                    project = store.load(video_action[1]); jobs.workspaces.require_active(project['id'])
+                    folder = store.folder(project['id'])
+                    if video_action[3] == 'details':
+                        return self.json_response(video_details(youtube, folder, video_action[2]))
+                    return self.json_response({'uploaded': manage_video(youtube, folder, video_action[2], video_action[3], body)})
                 upload = re.fullmatch(r'/api/projects/([a-f0-9]{12})/youtube', path)
                 if upload:
                     project = store.load(upload[1]); jobs.workspaces.require_active(project['id'])

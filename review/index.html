@@ -125,12 +125,19 @@
 <p class="helper">Public uploads: YouTube keeps videos uploaded through a new API project <b>private</b> until the project passes Google's free YouTube API audit (request it from the API's quota page). Until then, VisualForge reports what YouTube actually applied.</p></div>
 <div id="yt-connect" hidden><div class="result-actions"><button id="yt-connect-btn" type="button" class="primary">Connect YouTube channel</button><button id="yt-client-reset" type="button" class="text-button">Replace OAuth client</button></div><p class="helper">Opens Google sign-in in a new tab. After you allow access, come back here.</p></div>
 <div id="yt-ready" hidden><p class="helper">Channel: <b id="yt-channel"></b> <button id="yt-disconnect" type="button" class="text-button">Disconnect</button></p><p id="yt-channel-error" class="yt-error" role="alert" hidden></p>
-<div class="yt-form"><label>Title<select id="yt-title"></select></label><label>Privacy<select id="yt-privacy"><option value="public">Public</option><option value="unlisted">Unlisted</option><option value="private">Private</option></select></label></div>
-<label class="check" id="yt-playlist-row"><input type="checkbox" id="yt-playlist" checked /><span>Add to the playlist <b id="yt-playlist-name"></b> (created if missing)</span></label>
-<label class="check" id="yt-captions-row"><input type="checkbox" id="yt-captions" checked /> Add the English subtitles (word-timed; YouTube indexes them for search)</label>
+<div class="yt-form"><label>Title<select id="yt-title"></select></label><label>Visibility<select id="yt-privacy"><option value="public">Public</option><option value="unlisted">Unlisted</option><option value="private">Private</option><option value="scheduled">Scheduled (publish later)</option></select></label></div>
+<div class="yt-form" id="yt-schedule-row" hidden><label>Publish on (your local time)<input type="datetime-local" id="yt-publish-at" /></label><p class="helper yt-schedule-note">The video (and its Shorts) stay private until then, and YouTube makes them public at that moment, just like scheduling in YouTube Studio.</p></div>
+<div class="yt-form"><label>Playlist<select id="yt-playlist-choice"></select></label><label id="yt-new-playlist-row" hidden>New playlist name<input id="yt-new-playlist" maxlength="150" /></label></div>
+<label class="check" id="yt-captions-row"><input type="checkbox" id="yt-captions" checked /><span>Add the English subtitles (word-timed; YouTube indexes them for search)</span></label>
 <label class="check" id="yt-shorts-row"><input type="checkbox" id="yt-shorts" checked /><span>Upload the <span id="yt-shorts-count"></span> Shorts too, each linking to the full video</span></label>
 <div class="result-actions"><button id="yt-upload" type="button" class="primary">Upload to YouTube</button><span id="yt-progress" class="helper" role="status" aria-live="polite"></span></div></div>
-<div id="yt-done" hidden><ul id="yt-links" class="yt-links"></ul><ul id="yt-notes" class="helper"></ul></div></div></section><p class="helper" id="creator-footnote">Your playlist advances only when you mark this video finished. This does not publish it to YouTube.</p><details class="creator-more"><summary>More options</summary><button id="creator-settings" class="secondary">Workspace settings</button><button id="creator-delete" class="danger">Permanently delete this video</button></details>
+<div id="yt-done" hidden><div class="yt-done-head"><h4>On YouTube</h4><button id="yt-refresh" type="button" class="text-button">Refresh status</button></div><ul id="yt-links" class="yt-links"></ul><ul id="yt-notes" class="helper"></ul>
+<form id="yt-edit" class="yt-edit" hidden><h4 id="yt-edit-heading">Edit video</h4>
+<label>Title<input id="yt-edit-title" maxlength="100" required /></label>
+<label>Description<textarea id="yt-edit-description" rows="8" maxlength="5000"></textarea></label>
+<label>Tags (comma separated)<textarea id="yt-edit-tags" rows="2"></textarea></label>
+<div class="yt-form"><label>Visibility<select id="yt-edit-privacy"><option value="public">Public</option><option value="unlisted">Unlisted</option><option value="private">Private</option><option value="scheduled">Scheduled (publish later)</option></select></label><label id="yt-edit-schedule-row" hidden>Publish on (your local time)<input type="datetime-local" id="yt-edit-publish-at" /></label></div>
+<div class="result-actions"><button type="submit" class="primary">Save changes on YouTube</button><button type="button" id="yt-edit-cancel" class="secondary">Cancel</button><span id="yt-edit-note" class="helper" role="status" aria-live="polite"></span></div></form></div></div></section><p class="helper" id="creator-footnote">Your playlist advances only when you mark this video finished. This does not publish it to YouTube.</p><details class="creator-more"><summary>More options</summary><button id="creator-settings" class="secondary">Workspace settings</button><button id="creator-delete" class="danger">Permanently delete this video</button></details>
         </section>
         <section id="space-bar" hidden>
           <div>
@@ -430,7 +437,8 @@ Make the explanation concrete and concise. Avoid hype.</textarea
           <label class="check"><input type="checkbox" id="space-end-screen" /> End screen (20 s) for YouTube end cards: in YouTube Studio, put a video on the left box, a playlist on the right box and Subscribe on the circle</label>
         </fieldset>
         <fieldset class="bookend-options"><legend>Channel logo</legend>
-          <div class="logo-row"><img id="space-logo-preview" alt="Channel logo" width="64" height="64" hidden /><label class="file-picker">Choose logo (PNG, JPEG or SVG)<input type="file" id="space-logo" accept="image/png,image/jpeg,image/svg+xml" /></label><button type="button" id="space-logo-clear" class="text-button" hidden>Remove logo</button></div>
+          <div class="logo-row"><img id="space-logo-preview" alt="Channel logo" width="64" height="64" hidden /><label class="file-picker">Choose logo image<input type="file" id="space-logo" accept="image/*" /></label><button type="button" id="space-logo-clear" class="text-button" hidden>Remove logo</button></div>
+          <p id="space-logo-note" class="helper" role="status" aria-live="polite"></p>
           <p class="helper">Pops in at the start of the intro and sits in the end screen's subscribe circle. Without one, the channel label's initials are used.</p>
         </fieldset>
         <p class="helper">
