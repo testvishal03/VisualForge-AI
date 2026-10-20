@@ -75,6 +75,9 @@ Data and machine-learning visuals (a "plot" gives other elements data coordinate
 - table: {"x","y" (top-left), "rows": [["", "Pred yes", "Pred no"], ["Actual yes", "40", "10"], ...], "header": true, "colWidth", "rowHeight", "highlight": [[row, column, "green"], ...]} — datasets, features and labels, confusion matrices; rows appear one by one
 - network: {"x","y","w","h", "layers": [3, 4, 2], "labels": ["Input", "Hidden", "Output"]} — a neural network drawn layer by layer
 - counter: {"x","y", "value": 92, "begin": 0, "prefix", "suffix": "%", "decimals", "size", "color"} — a number that counts up, for accuracy, loss or scores
+- tree: {"x","y" (TOP centre), "w","h", "root": {"text": "Age < 30?", "children": [{"text": "Buys", "edge": "yes", "color": "green"}, {"text": "Income > 50k?", "edge": "no", "children": [...]}]}, "trace": {"at": sentence, "delay", "path": [1, 0]}} — a decision tree (at most 15 nodes, 4 levels, short node text) that grows level by level; "trace" lights up one decision path (child indexes from the root) when that sentence is spoken. Random forests: two or three small trees side by side.
+- clusters: {"plot", "data": [[x, y], ...], "k": 3 or "init": [[x, y], ...] (starting centroids), "classes": ["cyan", "pink", "yellow"]} — K-means, computed for real: points start grey, then each step colours them by their nearest centroid and the centroids glide to their group's mean until they settle. Give 10-30 points in visible groups.
+- folds: {"x","y" (top-left), "w", "k": 5, "scores": [0.91, 0.88, ...] (optional, one per fold)} — cross-validation: one row per round, a different fold marked TEST each round, its score on the right and the mean below.
 
 Animation actions (any element; build scenes that MOVE, not only appear):
 - "moveTo": {"at": sentence, "delay", "x", "y", "dur"} — slide an element to a new place later in the scene.
@@ -96,7 +99,8 @@ After the last visual block, add ONE block that the app uses for publishing (it 
 {"titles": ["...", "...", "...", "...", "..."],
  "description": "...",
  "tags": ["...", "..."],
- "hashtags": ["...", "...", "..."]}
+ "hashtags": ["...", "...", "..."],
+ "thumbnail": {...}, "hook": {...}, "shorts": [...]}
 ```
 
 - titles: 5 high-click-through options, best first. 45–60 characters each. Put the main search keyword in the
@@ -116,6 +120,9 @@ After the last visual block, add ONE block that the app uses for publishing (it 
   thumbnail "HOW MACHINES LEARN"); at most 28 characters. "scene" is the scene whose finished visual is the
   most striking and readable when small (a plot, a before/after, a big stamp), shown beside the words.
   "badge" is optional, e.g. the episode number.
+- hook: {"line": "Can a computer learn without being given rules?", "scene": number} — the cold open, spoken in the first
+  seconds before the channel welcome, over the finished visual of "scene". One curiosity question or surprising claim
+  of at most 12 words that the video answers; "scene" is the most striking visual (often the same as the thumbnail's).
 - shorts: 2-3 vertical YouTube Shorts cut from this video: [{"scenes": [3, 4], "hook": "...", "title": "..."}].
   Each uses 1-3 CONSECUTIVE scenes (15-60 seconds of narration) that make sense on their own, start strong and
   end on a payoff. "hook" is the big line shown at the top: a curiosity question or surprising claim under 50

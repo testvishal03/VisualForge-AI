@@ -126,7 +126,16 @@ def texts(workspace, project, title, style):
             text = fill(custom, values) if custom else default(values)
             if text:
                 result[which] = text
+    cold = hook_of(project)
+    if cold and 'intro' in result:
+        # The cold open comes first: a curiosity line over a striking scene, then the welcome.
+        result['intro'] = f"{cold['line']} {result['intro']}"
     return result
+
+
+def hook_of(project):
+    """The publish block's hook ({'line', 'scene'}), if the script has one."""
+    return ((project.get('source') or {}).get('seo') or {}).get('hook')
 
 
 def validate_template(value, which):
@@ -163,6 +172,21 @@ def narrate(jobs, project, data, folder, py):
     if 'intro' in style:
         # The intro shows the same title the voice announces.
         style['intro']['title'] = display_title(workspace, project, data.get('title'))[:120]
+        cold = hook_of(project)
+        if cold:
+            style['intro']['hook'] = {'line': cold['line'], 'scene': min(cold['scene'], len(data['scenes']))}
+
+
+def hook_end(style):
+    """Seconds into the intro when the hook gives way to the welcome (when "Welcome" is spoken), or 0."""
+    intro = style.get('intro') or {}
+    if not intro.get('hook'):
+        return 0.0
+    for beat in intro['beats']:
+        for word in beat.get('words') or []:
+            if ''.join(c for c in word['text'] if c.isalpha()).casefold() == 'welcome':
+                return LEAD_FRAMES / FPS + word['start']
+    return LEAD_FRAMES / FPS + intro['beats'][0]['end']
 
 
 def pcm(root, style, which, rate=24000):

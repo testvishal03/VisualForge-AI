@@ -988,6 +988,7 @@ function spaceDialog(w) {
   $("space-music").checked = w ? w.music === true : false;
   $("space-end-screen").checked = w ? w.end_screen === true : false;
   $("space-narrated").checked = w ? w.narrated_bookends !== false : true;
+  $("space-sound-effects").checked = w ? w.sound_effects !== false : true;
   $("space-channel-name").value = w?.channel_name || "";
   $("space-intro-script").value = w?.intro_script || "";
   $("space-outro-script").value = w?.outro_script || "";
@@ -1115,6 +1116,7 @@ $("space-form").onsubmit = (e) => {
       pronunciations: pronunciations(),
       end_screen: $("space-end-screen").checked,
       narrated_bookends: $("space-narrated").checked,
+      sound_effects: $("space-sound-effects").checked,
       channel_name: $("space-channel-name").value.trim(),
       intro_script: $("space-intro-script").value.trim(),
       outro_script: $("space-outro-script").value.trim(),

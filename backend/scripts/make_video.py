@@ -4,7 +4,7 @@
 
 It runs the studio's own server code in this process (the same project, workspace and job
 pipeline as clicking Prepare in the browser) and copies the results into --out: the video,
-its thumbnail, the YouTube description and a JSON report. Every stage runs locally, so on a
+its thumbnail, the YouTube description, subtitles (captions.srt) and a JSON report. Every stage runs locally, so on a
 GPU server set VISUALFORGE_GPU_LAYERS=99 to put the language model on the GPU and
 VISUALFORGE_PLANNING_LIMIT=999 to let the AI plan every scene.
 """
@@ -78,7 +78,7 @@ def main(argv=None):
         video = folder / ('draft.mp4' if args.quality == 'draft' else 'video.mp4')
         shutil.copy2(video, args.out / 'video.mp4')
         kit = folder / 'publish'
-        for name in ('thumbnail.png', 'description.txt', *[p.name for p in sorted(kit.glob('short-[0-9].mp4'))]):
+        for name in ('thumbnail.png', 'description.txt', 'captions.srt', *[p.name for p in sorted(kit.glob('short-[0-9].mp4'))]):
             if (kit / name).is_file():
                 shutil.copy2(kit / name, args.out / name)
         report = {'project': project['id'], 'title': result.get('topic'), 'seconds': round(time.monotonic() - started),

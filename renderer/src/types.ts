@@ -82,7 +82,9 @@ export type Beat = {
 };
 
 /** A recorded bookend line: its text, WAV (relative to public/), length and measured sentence beats. */
-export type Bookend = {text: string; audio: string; duration: number; beats: Beat[]; title?: string};
+export type Bookend = {text: string; audio: string; duration: number; beats: Beat[]; title?: string;
+  /** Cold open before the welcome: the hook line and the scene (1-based) shown behind it. */
+  hook?: {line: string; scene: number}};
 
 export type VideoData = {
   title: string;
@@ -100,6 +102,8 @@ export type VideoData = {
     voice?: string;
     /** Next lesson in a series playlist, shown on the outro. */
     nextTopic?: string;
+    /** Quiet pops, whooshes and stamps timed to reveals: one WAV for the whole video (relative to public/). */
+    effects?: string;
     /** Spoken channel welcome (intro) and sign-off (outro), with measured words. */
     intro?: Bookend;
     outro?: Bookend;

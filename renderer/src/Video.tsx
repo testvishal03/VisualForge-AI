@@ -52,6 +52,7 @@ export const Video = ({videoData}: VideoProps) => {
           {videoData.style?.outro && <Sequence from={Math.round(BOOKEND_LEAD_FRAMES*fps/30)} layout="none"><SceneAudio src={videoData.style.outro.audio}/></Sequence>}
         </Sequence>
       )}
+      {videoData.style?.effects && <SceneAudio src={videoData.style.effects}/>}
       {timeline.endFrames > 0 && (
         <Sequence key="end-screen" from={timeline.endFrom} durationInFrames={timeline.endFrames}>
           <EndScreen data={videoData}/>

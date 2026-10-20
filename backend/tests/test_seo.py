@@ -48,6 +48,14 @@ class PublishBlockTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, message):
                 validate({'titles': ['Fine'], 'shorts': bad})
 
+    def test_hook_is_one_short_line_over_a_scene(self):
+        good = validate({'titles': ['Fine'], 'hook': {'line': 'Can a computer learn without rules', 'scene': 7}})
+        self.assertEqual(good['hook'], {'line': 'Can a computer learn without rules?', 'scene': 7})
+        for bad, message in [({'line': 'Hi'}, 'hook is'), ({'line': ' '.join(['word'] * 20), 'scene': 1}, '16 words'),
+                             ({'line': 'A fine question?', 'scene': 0}, 'scene number')]:
+            with self.assertRaisesRegex(ValueError, message):
+                validate({'titles': ['Fine'], 'hook': bad})
+
     def test_title_notes(self):
         self.assertIn('cut off', ' '.join(title_notes('x' * 70)))
         self.assertEqual(title_notes('Machine Learning Explained Visually for Beginners'), [])

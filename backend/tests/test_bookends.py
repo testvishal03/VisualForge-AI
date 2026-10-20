@@ -46,6 +46,15 @@ class BookendTextTests(unittest.TestCase):
         self.assertEqual(bookends.display_title(None, {'id': 'x'}, 'Plain title'), 'Plain title')
         self.assertIn("Today's question: What Is Machine Learning?", bookends.texts(self.series, seo, 'This playlist teaches ML', self.style)['intro'])
 
+    def test_hook_is_spoken_before_the_welcome(self):
+        project = {'id': 'p1', 'source': {'seo': {'titles': ['Linear Regression'], 'hook': {'line': 'Can a line predict prices?', 'scene': 2}}}}
+        intro = bookends.texts(None, project, 'x', {'showIntro': True})['intro']
+        self.assertTrue(intro.startswith('Can a line predict prices? Welcome to VisualForge AI!'))
+        words = [{'text': w, 'start': i * .4, 'end': i * .4 + .3} for i, w in enumerate(intro.split())]
+        style = {'intro': {'hook': {'line': 'x', 'scene': 2}, 'beats': [{'text': intro, 'start': 0, 'end': 9, 'words': words}]}}
+        self.assertAlmostEqual(bookends.hook_end(style), .3 + 5 * .4)  # "Welcome" is the sixth word
+        self.assertEqual(bookends.hook_end({'intro': {'beats': []}}), 0)
+
     def test_spoken_topic(self):
         self.assertEqual(bookends.spoken_topic('Decision Trees (Visual Guide) - Part 1'), 'Decision Trees')
         self.assertEqual(bookends.spoken_topic('K-Means Clustering Explained in 5 Minutes'), 'K-Means Clustering')

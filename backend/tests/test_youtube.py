@@ -66,6 +66,9 @@ class FakeGoogle:
                             io.BytesIO(json.dumps({'error': {'message': 'The user is not allowed to set custom thumbnails'}}).encode()))
         if '/playlists?' in url and method == 'GET':
             return Response(body={'items': [{'id': 'PL1', 'snippet': {'title': 'Machine Learning'}}]})
+        if '/captions?' in url:
+            self.caption_upload = request.data
+            return Response(body={'id': 'caption'})
         if '/playlistItems' in url:
             return Response(body={'id': 'item'})
         raise AssertionError(f'unexpected request {method} {url}')
@@ -139,11 +142,11 @@ class YouTubeTests(unittest.TestCase):
         self.connect()
         folder = self.root/'project'
         folder.mkdir()
-        for name in ('video.mp4', 'short-1.mp4', 'thumbnail.png'):
+        for name in ('video.mp4', 'short-1.mp4', 'thumbnail.png', 'captions.srt'):
             (folder/name).write_bytes(b'data')
         uploads = yt.Uploads(self.youtube)
         uploads.start('p1', folder, {'video': folder/'video.mp4', 'title': 'What Is ML?', 'description': 'About ML', 'tags': ['ml'],
-                                     'privacy': 'public', 'thumbnail': folder/'thumbnail.png', 'playlist': 'machine learning',
+                                     'privacy': 'public', 'thumbnail': folder/'thumbnail.png', 'playlist': 'machine learning', 'captions': folder/'captions.srt',
                                      'shorts': [{'file': folder/'short-1.mp4', 'hook': 'Why rules fail', 'title': 'Why rules fail #Shorts'}]})
         uploads.thread.join(10)
         self.assertEqual(uploads.state['status'], 'complete', uploads.state)
@@ -152,6 +155,8 @@ class YouTubeTests(unittest.TestCase):
         self.assertEqual(record['shorts'][0]['url'], 'https://youtube.com/shorts/vid2')
         self.assertTrue(any('private' in note for note in record['notes']))
         self.assertTrue(any('Thumbnail not set' in note for note in record['notes']))
+        self.assertTrue(record['captions'])
+        self.assertIn(b'"videoId": "vid1"', self.google.caption_upload)
         short_meta = self.google.metadata['snippet']
         self.assertIn('https://youtu.be/vid1', short_meta['description'])
 

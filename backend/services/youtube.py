@@ -236,6 +236,15 @@ class YouTube:
                                   {'snippet': {'title': title[:150], 'description': description[:5000]}, 'status': {'privacyStatus': 'public'}})
         return created['id']
 
+    def captions(self, video_id, srt: Path, language='en', name='English'):
+        """Upload subtitles as a caption track (YouTube indexes caption text for search)."""
+        boundary = secrets.token_hex(16)
+        meta = json.dumps({'snippet': {'videoId': video_id, 'language': language, 'name': name, 'isDraft': False}})
+        body = (f'--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n'
+                f'--{boundary}\r\nContent-Type: application/octet-stream\r\n\r\n').encode() + srt.read_bytes() + f'\r\n--{boundary}--\r\n'.encode()
+        self.call('POST', f'{UPLOAD}/captions?part=snippet&uploadType=multipart', data=body,
+                  headers={'Content-Type': f'multipart/related; boundary={boundary}'})
+
     def add_to_playlist(self, playlist_id, video_id):
         self.call('POST', f'{API}/playlistItems?part=snippet',
                   {'snippet': {'playlistId': playlist_id, 'resourceId': {'kind': 'youtube#video', 'videoId': video_id}}})
@@ -298,6 +307,13 @@ class Uploads:
                     self.youtube.thumbnail(video['id'], plan['thumbnail'])
                 except YouTubeError as exc:
                     record['notes'].append(f'Thumbnail not set ({exc}). Custom thumbnails need a phone-verified channel; upload it in YouTube Studio.')
+            if plan.get('captions'):
+                self.step('Adding subtitles', share + 3)
+                try:
+                    self.youtube.captions(video['id'], plan['captions'])
+                    record['captions'] = True
+                except YouTubeError as exc:
+                    record['notes'].append(f'Subtitles not added ({exc}); upload captions.srt in YouTube Studio, Subtitles.')
             if plan.get('playlist'):
                 self.step('Adding to the playlist', share + 5)
                 try:
@@ -340,6 +356,8 @@ def episode_plan(jobs, project, body):
         raise ValueError('Privacy must be public, unlisted or private.')
     plan = {'video': video, 'title': title.strip(), 'description': kit['description'], 'tags': kit.get('tags') or seo.get('tags') or [],
             'privacy': privacy, 'thumbnail': folder/project['publish']['thumbnail']['file']}
+    if kit.get('captions_url') and body.get('captions', True):
+        plan['captions'] = folder/project['publish']['captions']['file']
     workspace = getattr(jobs.workspaces, 'for_project', lambda _: None)(project['id'])
     if body.get('playlist', True) and workspace and workspace.get('kind') == 'series':
         plan['playlist'] = workspace['name']

@@ -236,11 +236,11 @@ def make_server(port=8765, root=ROOT, directory=None):
                     if not any(s.get('url','').startswith(f"/media/{project['id']}/short/{short_media[2]}") for s in current.get('shorts', [])):
                         raise FileNotFoundError('Short is not ready')
                     return self.file_response(store.folder(project['id'])/project['publish']['shorts'][int(short_media[2])-1]['file'])
-                publish_media=re.fullmatch(r'/media/([a-f0-9]{12})/(thumbnail|description)',path)
+                publish_media=re.fullmatch(r'/media/([a-f0-9]{12})/(thumbnail|description|captions)',path)
                 if publish_media:
                     project=store.load(publish_media[1]);jobs.workspaces.require_active(project['id'])
                     current=jobs.present(project).get('publish')
-                    if not current:raise FileNotFoundError('Thumbnail and description are not ready')
+                    if not current or publish_media[2]=='captions' and not current.get('captions_url'):raise FileNotFoundError('Thumbnail and description are not ready')
                     record=project['publish'][publish_media[2]]
                     return self.file_response(store.folder(project['id'])/record['file'])
                 proposal=re.fullmatch(r'/media/([a-f0-9]{12})/candidate',path)

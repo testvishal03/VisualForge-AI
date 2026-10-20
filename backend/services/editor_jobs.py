@@ -375,6 +375,12 @@ class EditorJobs:
         # Spoken channel welcome and sign-off for the bookends this video shows.
         from backend.services.bookends import narrate
         narrate(self, project, data, folder, py)
+        if data['style'].get('soundEffects') and action not in {'preview','motion','style_preview'}:
+            # One quiet track of pops, whooshes and stamps timed to what appears on screen.
+            from backend.services.sound_effects import track as effects_track
+            effects = effects_track(data, self.root)
+            if effects:
+                data['style']['effects'] = effects
         props =folder/'story-props.json' if action=='story_preview' else folder/'style-props.json' if action=='style_preview' else folder/f'motion-{uid}-props.json' if action=='motion' else folder/'preview-props.json' if action == 'preview' else folder/('draft-props.json' if profile=='draft' else 'render-props.json')
         if action == 'preview':
             data['previewTotal'] = len(document['scenes'])

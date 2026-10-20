@@ -130,8 +130,12 @@ def publish(jobs, project, folder: Path, data, render, profile, parts=None):
         meta['seo'] = {'titles': seo['titles'], 'tags': seo['tags']}
     notes = out/'description.txt'
     notes.write_text(text, encoding='utf-8')
+    from backend.services.subtitles import srt
+    captions = out/'captions.srt'
+    captions.write_text(srt(data), encoding='utf-8')
     record = {'profile': profile, 'thumbnail': {'file': 'publish/thumbnail.png', 'sha256': file_hash(thumbnail)},
-              'description': {'file': 'publish/description.txt', 'sha256': file_hash(notes)}, **meta}
+              'description': {'file': 'publish/description.txt', 'sha256': file_hash(notes)},
+              'captions': {'file': 'publish/captions.srt', 'sha256': file_hash(captions)}, **meta}
     record['shorts'] = make_shorts(jobs, project, out, data, render, (seo or {}).get('shorts') or [])
     jobs.store.update_artifact(project['id'], 'publish', record)
     return record
@@ -192,6 +196,9 @@ def present(jobs, project, result):
                          'description_url': f"/media/{project['id']}/description?v={record['description']['sha256'][:12]}",
                          'description': (base/record['description']['file']).read_text(encoding='utf-8'),
                          'chapters': record.get('chapters', 0), 'chapters_note': record.get('chapters_note')}
+    captions = record.get('captions')
+    if captions and (base/captions['file']).is_file() and file_hash(base/captions['file']) == captions['sha256']:
+        result['publish']['captions_url'] = f"/media/{project['id']}/captions?v={captions['sha256'][:12]}"
     shorts = []
     for number, short in enumerate(record.get('shorts') or [], 1):
         target = (base/short['file']).resolve() if short.get('file') else None

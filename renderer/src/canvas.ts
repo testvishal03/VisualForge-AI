@@ -7,7 +7,7 @@ import type {Scene} from './types.ts';
 export type CanvasPoint = string | [number, number];
 export type CanvasElement = {
   type: 'box'|'arrow'|'bubble'|'pill'|'check'|'cross'|'stamp'|'text'|'headline'|'bracket'|'ring'|'bar'|'icon'|'mover'|'line'
-    |'plot'|'points'|'curve'|'dot'|'segments'|'region'|'table'|'network'|'counter';
+    |'plot'|'points'|'curve'|'dot'|'segments'|'region'|'table'|'network'|'counter'|'tree'|'clusters'|'folds';
   id?: string; t: number; tOut?: number; tPulse?: number;
   x?: number; y?: number; w?: number; h?: number; r?: number; x1?: number; x2?: number;
   text?: string; sub?: string; label?: string; name?: string; icon?: string;
@@ -19,9 +19,33 @@ export type CanvasElement = {
   data?: number[][]; start?: number[][]; path?: number[][]; segments?: number[][]; polygon?: number[][]; classes?: string[]; stagger?: number;
   rows?: string[][]; colWidth?: number; rowHeight?: number; header?: boolean; highlight?: [number, number, string][];
   layers?: number[]; labels?: string[]; value?: number; begin?: number; prefix?: string; suffix?: string; decimals?: number;
+  /** Decision tree, K-means run (computed by the backend) and cross-validation folds. */
+  root?: TreeNode; trace?: {t: number; path: number[]};
+  steps?: {centroids: [number, number][]; labels: number[]}[]; k?: number; scores?: number[];
   /** Later movement, a fade into the background, and typed-out text. */
   move?: {t: number; x: number; y: number; dur: number}; tDim?: number; typing?: boolean;
 };
+export type TreeNode = {text: string; edge?: string; color?: string; children?: TreeNode[]};
+/** A laid-out tree node: its centre, level, parent (index into the list) and child-index path from the root. */
+export type PlacedNode = {node: TreeNode; x: number; y: number; depth: number; parent: number; path: number[]; w: number};
+
+/** Tree layout in a w x h area whose top centre is (x, y): leaves share the width, parents sit over their children. */
+export function treeLayout(e: CanvasElement): PlacedNode[] {
+  const root = e.root!, w = e.w ?? 1200, h = e.h ?? 560, x = e.x ?? 960, y = e.y ?? 140;
+  const leaves = (n: TreeNode): number => n.children?.length ? n.children.reduce((s, c) => s + leaves(c), 0) : 1;
+  const depth = (n: TreeNode): number => 1 + Math.max(0, ...(n.children ?? []).map(depth));
+  const levels = depth(root), slot = w/leaves(root), out: PlacedNode[] = [];
+  const place = (n: TreeNode, left: number, level: number, parent: number, path: number[]) => {
+    const index = out.length, cx = left + leaves(n)*slot/2;
+    out.push({node: n, x: cx, y: y + 32 + (levels === 1 ? 0 : level*(h - 64)/(levels - 1)), depth: level, parent, path,
+      w: Math.min(Math.max(140, slot - 24), textWidth(n.text, 28) + 56)});
+    let at = left;
+    (n.children ?? []).forEach((c, i) => {place(c, at, level + 1, index, [...path, i]); at += leaves(c)*slot;});
+  };
+  place(root, x - w/2, 0, -1, []);
+  return out;
+}
+
 /** Camera moves: from time t, glide over dur seconds to centre (x, y) at the given zoom (1 = whole stage). */
 export type CameraMove = {t: number; x: number; y: number; zoom: number; dur: number};
 export type Canvas = {elements: CanvasElement[]; camera?: CameraMove[]};
@@ -33,7 +57,7 @@ export const COLORS: Record<string, string> = {
 export const BG = '#0b1020', PANEL = '#151d36';
 export const SIZES: Record<string, [number, number]> = {title: [140, 900], h2: [64, 750], body: [34, 600], small: [28, 600]};
 const TYPES = ['box','arrow','bubble','pill','check','cross','stamp','text','headline','bracket','ring','bar','icon','mover','line',
-  'plot','points','curve','dot','segments','region','table','network','counter'];
+  'plot','points','curve','dot','segments','region','table','network','counter','tree','clusters','folds'];
 
 export function validateCanvas(scene: Scene) {
   const c = scene.canvas;
@@ -95,6 +119,8 @@ export function bounds(e: CanvasElement): {x0: number; y0: number; x1: number; y
   if (e.type === 'bar') return {x0: x, y0: y, x1: x + (e.w ?? 100), y1: y + (e.h ?? 30)};
   if (e.type === 'plot' || e.type === 'network') return {x0: x - (e.w ?? 800)/2, y0: y - (e.h ?? 500)/2, x1: x + (e.w ?? 800)/2, y1: y + (e.h ?? 500)/2};
   if (e.type === 'table') {const {w, h} = tableSize(e); return {x0: x, y0: y, x1: x + w, y1: y + h};}
+  if (e.type === 'tree') return {x0: x - (e.w ?? 1200)/2, y0: y, x1: x + (e.w ?? 1200)/2, y1: y + (e.h ?? 560)};
+  if (e.type === 'folds') return {x0: x, y0: y, x1: x + (e.w ?? 1400), y1: y + (e.h ?? (e.k ?? 5)*74) + (e.scores ? 70 : 0)};
   return {x0: x - r, y0: y - r, x1: x + r, y1: y + r};
 }
 
