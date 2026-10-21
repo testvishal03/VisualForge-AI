@@ -19,7 +19,7 @@ class FakeJobs:
 
     def launch(self, item):
         project = f'{len(self.launched) + 1:012x}'
-        self.launched.append(item['text'])
+        self.launched.append(item.get('text') or item.get('project'))
         self.running, self.state = True, {'project': project, 'status': 'running'}
         return {'id': project}
 
@@ -82,6 +82,22 @@ class EpisodeQueueTests(unittest.TestCase):
         row = reopened.list()[0]
         self.assertEqual(row['status'], 'failed')
         self.assertIn('Interrupted', row['error'])
+
+    def test_update_all_queues_only_outdated_videos(self):
+        projects = {'aaaaaaaaaaa1': {'previous_export_url': '/media/x/video?previous=1', 'topic': 'Old one'},
+                    'aaaaaaaaaaa2': {'video_url': '/media/y/video', 'topic': 'Current one'},
+                    'aaaaaaaaaaa3': {'topic': 'Never made'}}
+        self.jobs.workspaces = SimpleNamespace(get=lambda wid: {'id': wid, 'kind': 'series', 'episodes': list(projects)})
+        self.jobs.present = lambda project: projects[project['id']]
+        self.store.load = lambda pid: {'id': pid}
+        self.jobs.running = True  # nothing starts while we look
+        rows = self.queue.add_updates('series')
+        self.assertEqual([(r['kind'], r['project'], r['name']) for r in rows], [('update', 'aaaaaaaaaaa1', 'Update: Old one')])
+        with self.assertRaisesRegex(ValueError, 'up to date'):
+            self.queue.add_updates('series')  # already queued
+        self.jobs.running = False
+        self.queue.tick()
+        self.assertEqual(self.statuses(), ['running'])
 
     def test_order_and_removal(self):
         self.jobs.running = True

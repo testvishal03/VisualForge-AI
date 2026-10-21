@@ -41,12 +41,13 @@ class FakeGoogle:
     def __init__(self, privacy=None):
         self.requests, self.received, self.privacy = [], {}, privacy
         self.videos = 0
+        self.scope = yt.SCOPE
 
     def __call__(self, request, timeout=None):
         url, method = request.full_url, request.get_method()
         self.requests.append((method, url, request.headers, request.data))
         if url == yt.TOKEN_URL:
-            return Response(body={'access_token': 'token', 'refresh_token': 'refresh', 'expires_in': 3600})
+            return Response(body={'access_token': 'token', 'refresh_token': 'refresh', 'expires_in': 3600, 'scope': self.scope})
         if '/channels?' in url:
             return Response(body={'items': [{'id': 'UC1', 'snippet': {'title': 'My Channel'}}]})
         if '/videos?uploadType=resumable' in url:
@@ -78,6 +79,13 @@ class FakeGoogle:
             return Response(body={'items': [{'id': i, 'snippet': {'title': f'Live {i}', 'description': 'd', 'tags': ['t']},
                                              'status': {'privacyStatus': 'private', 'publishAt': '2030-01-01T10:00:00Z', 'uploadStatus': 'processed'},
                                              'statistics': {'viewCount': '12'}} for i in ids if i != 'gone']})
+        if '/commentThreads?' in url:
+            return Response(body={'items': [{'snippet': {'totalReplyCount': 1, 'topLevelComment': {'id': 'c1', 'snippet': {
+                'authorDisplayName': 'Learner', 'textDisplay': 'Please explain supervised vs unsupervised', 'likeCount': 3,
+                'publishedAt': '2026-10-20T10:00:00Z'}}}, 'replies': {'comments': [{'snippet': {'authorChannelId': {'value': 'UC1'}}}]}}]})
+        if url.startswith(f'{yt.API}/comments?part=snippet') and method == 'POST':
+            self.replied = json.loads(request.data)
+            return Response(body={'id': 'r1', 'snippet': {'textOriginal': self.replied['snippet']['textOriginal']}})
         if '/captions?' in url:
             self.caption_upload = request.data
             return Response(body={'id': 'caption'})
@@ -115,7 +123,7 @@ class YouTubeTests(unittest.TestCase):
         self.assertEqual(self.connect(), {'id': 'UC1', 'title': 'My Channel'})
         exchange = parse_qs(self.google.requests[0][3].decode())
         self.assertIn('code_verifier', exchange)
-        self.assertEqual(self.youtube.status(), {'configured': True, 'connected': True, 'channel': {'id': 'UC1', 'title': 'My Channel'}})
+        self.assertEqual(self.youtube.status(), {'configured': True, 'connected': True, 'can_comment': True, 'channel': {'id': 'UC1', 'title': 'My Channel'}})
         with self.assertRaises(ValueError):
             self.youtube.finish('used-state', 'code')
 
@@ -167,6 +175,19 @@ class YouTubeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'does not belong'):
             yt.manage(self.youtube, folder, 'someone-else', 'delete')
         self.assertEqual(yt.details(self.youtube, folder, 'vid1')['title'], 'Live vid1')
+
+    def test_comments_and_replies(self):
+        self.connect()
+        comments = self.youtube.comments('vid1')
+        self.assertEqual((comments[0]['author'], comments[0]['text'], comments[0]['answered']), ('Learner', 'Please explain supervised vs unsupervised', True))
+        self.assertEqual(self.youtube.reply('c1', 'Next episode!')['text'], 'Next episode!')
+        self.assertEqual(self.google.replied['snippet']['parentId'], 'c1')
+        # A sign-in from before comments were supported must reconnect once.
+        token = self.youtube.token(); token['scope'] = 'https://www.googleapis.com/auth/youtube'
+        (self.root/'youtube/token.json').write_text(json.dumps(token), encoding='utf-8')
+        self.assertFalse(self.youtube.status()['can_comment'])
+        with self.assertRaisesRegex(ValueError, 'Connect YouTube channel again'):
+            self.youtube.comments('vid1')
 
     def test_expired_sign_in_asks_to_connect_again(self):
         self.connect()

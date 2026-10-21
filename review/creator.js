@@ -255,6 +255,12 @@ $('queue-files').onchange=e=>guarded(async()=>{
   const files=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));e.target.value='';
   if(files.length)await queueScripts(await Promise.all(files.map(async f=>({text:await f.text(),name:f.name}))));
 });
+$('queue-update-all').onclick=()=>guarded(async()=>{
+  const w=$('studio-workspace').value;
+  if(!confirm('Make every outdated video in this playlist again, one after another? Each keeps its script; only the video, thumbnail and Shorts are remade.'))return;
+  const rows=await api(`/api/workspaces/${w}/update-all`,{});
+  renderQueue(rows.filter(row=>row.workspace_id===w));
+});
 $('queue-clear').onclick=()=>guarded(async()=>{await api('/api/queue/clear',{});await loadQueue();});
 /** Copy the Claude prompt for this playlist's next episode; Claude's answer goes into Paste a script. */
 $('playlist-claude-prompt').onclick=()=>guarded(async()=>{
@@ -419,6 +425,7 @@ async function loadYouTube(project){
   $('yt-channel-error').hidden=!yt.channel_error;
   $('yt-channel-error').textContent=yt.channel_error?`${yt.channel_error} If it says the API is disabled or not used, enable "YouTube Data API v3" for your Google Cloud project, wait a minute, and reload.`:'';
   if(yt.connected&&!yt.channel_error&&!$('yt-playlist-choice').options.length)await loadPlaylists(project);
+  youtubeCanComment=!!yt.can_comment;
   renderUploaded(yt.uploaded||(mine&&yt.upload.result)||null);
   $('yt-upload').disabled=running;
   $('yt-upload').textContent=yt.uploaded?.video_id?'Upload again (as a new video)':'Upload to YouTube';
@@ -427,6 +434,45 @@ async function loadYouTube(project){
   if(running)youtubeTimer=setTimeout(()=>loadYouTube(youtubeProject).catch(e=>message(e.message)),3000);
 }
 /** The episode and its Shorts as they are on YouTube, each with Edit and Delete. */
+let youtubeCanComment=false;
+/** The newest comments on one uploaded video: reply as the channel, or keep a question for the next script. */
+async function loadComments(item,box){
+  box.replaceChildren(element('p','Loading comments…','helper'));
+  if(!youtubeCanComment){box.replaceChildren(element('p','To read and answer comments, VisualForge needs one more permission: click Disconnect above, then Connect YouTube channel again.','yt-error'));return;}
+  const {comments}=await api(`/api/projects/${youtubeProject.id}/youtube/${item.video_id}/comments`,{});
+  box.replaceChildren();
+  if(!comments.length){box.append(element('p','No comments yet.','helper'));return;}
+  for(const c of comments){
+    const row=element('div',undefined,'yt-comment');
+    const head=element('div',undefined,'yt-comment-head');
+    head.append(element('strong',c.author),element('span',` ${new Date(c.published).toLocaleDateString()} · ${c.likes} likes${c.replies?` · ${c.replies} replies`:''}`,'helper'));
+    if(c.answered)head.append(element('span','answered','yt-badge public'));
+    row.append(head,element('p',c.text,'yt-comment-text'));
+    const actions=element('div',undefined,'result-actions');
+    const reply=element('button','Reply','text-button');reply.type='button';
+    const keep=element('button','Add to viewer questions','text-button');keep.type='button';
+    keep.onclick=()=>guarded(async()=>{
+      const w=state.spaces?.find(w=>w.id===youtubeProject.workspace?.id);if(!w)throw new Error('This video is not in a workspace.');
+      // Kept for this episode's playlist topic; a video outside the playlist's topics gets a line for every episode.
+      const topic=(w.topics||[]).find(t=>t.trim().toLowerCase()===(youtubeProject.topic||'').trim().toLowerCase())||null;
+      await api(`/api/workspaces/${w.id}/viewer-question`,{text:c.text,topic});
+      keep.textContent='Added to viewer questions';keep.disabled=true;await loadSpaces();
+    });
+    reply.onclick=()=>{
+      if(row.querySelector('form'))return;
+      const form=element('form',undefined,'yt-reply');const text=element('textarea');text.rows=2;text.maxLength=2000;text.placeholder=`Reply to ${c.author}…`;
+      const send=element('button','Send reply','primary');send.type='submit';
+      form.append(text,send);
+      form.onsubmit=e=>{e.preventDefault();guarded(async()=>{
+        if(!text.value.trim())throw new Error('Write the reply first.');
+        await api(`/api/projects/${youtubeProject.id}/youtube/${item.video_id}/reply`,{comment:c.id,text:text.value});
+        form.replaceWith(element('p','Reply posted.','helper'));
+      });};
+      row.append(form);text.focus();
+    };
+    actions.append(reply,keep);row.append(actions);box.append(row);
+  }
+}
 function renderUploaded(done){
   const items=done?[...(done.video_id?[{...done,kind:'Video'}]:[]),...(done.shorts||[]).map(s=>({...s,kind:'Short'}))]:[];
   $('yt-done').hidden=!items.length&&!done?.notes?.length;
@@ -436,7 +482,13 @@ function renderUploaded(done){
     const a=element('a',`${item.kind}: ${item.title}`);a.href=item.url;a.target='_blank';a.rel='noopener';
     const badge=item.missing?'deleted in YouTube Studio':item.publish_at&&item.privacy==='private'?`scheduled · ${whenText(item.publish_at)}`:item.privacy;
     li.append(a,element('span',badge,`yt-badge ${item.missing?'missing':item.publish_at&&item.privacy==='private'?'scheduled':item.privacy}`));
-    if(item.views!==undefined)li.append(element('span',`${item.views} views`,'helper'));
+    if(item.views!==undefined)li.append(element('span',`${item.views} views · ${item.likes??0} likes · ${item.comments??0} comments`,'helper'));
+    if(!item.missing){
+      const toggle=element('button','Comments','text-button');toggle.type='button';
+      const box=element('div',undefined,'yt-comments');box.hidden=true;
+      toggle.onclick=()=>guarded(async()=>{box.hidden=!box.hidden;if(!box.hidden)await loadComments(item,box);});
+      li.append(toggle,box);
+    }
     if(!item.missing){
       const edit=element('button','Edit','text-button');edit.type='button';edit.onclick=()=>guarded(()=>openEdit(item));
       const del=element('button','Delete','text-button danger-text');del.type='button';
@@ -446,6 +498,7 @@ function renderUploaded(done){
       });
       li.append(edit,del);
     }
+    const opened=li.querySelector('.yt-comments');if(opened)li.append(opened);  // comments open below the row's buttons
     links.append(li);
   }
   $('yt-notes').replaceChildren(...(done?.notes||[]).map(n=>element('li',n)));
