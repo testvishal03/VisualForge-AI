@@ -424,7 +424,11 @@ def episode_plan(jobs, project, body):
     if not kit:
         raise ValueError('Finish the video first: the upload uses its publish kit (thumbnail and description).')
     folder = jobs.store.folder(project['id'])
-    video = folder/project['render' if shown.get('video_url') else 'draft_render']['file']
+    if shown.get('video_url') or shown.get('draft_url'):
+        kind = 'render' if shown.get('video_url') else 'draft_render'
+    else:  # the last finished render, made before an update or a settings change
+        kind = 'render' if '/video?' in (shown.get('previous_export_url') or '') else 'draft_render'
+    video = folder/project[kind]['file']
     seo = project.get('source', {}).get('seo') or {}
     title = body.get('title') or (seo.get('titles') or [project.get('topic') or 'Untitled'])[0]
     if not isinstance(title, str) or not 1 <= len(title.strip()) <= 100:

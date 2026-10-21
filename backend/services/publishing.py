@@ -183,9 +183,15 @@ def publish_safely(jobs, project, folder, data, render, profile, parts=None):
 def present(jobs, project, result):
     """Expose current publishing files: only when intact and made for the export being shown."""
     record = project.get('publish')
-    shown = 'draft' if not result.get('video_url') and result.get('draft_url') else 'final'
+    current, previous = result.get('video_url') or result.get('draft_url'), result.get('previous_export_url')
+    # A video made before an app update or a settings change is still a finished video: its kit stays
+    # available (marked outdated) so it can be downloaded or uploaded without rendering again.
+    if current:
+        shown = 'draft' if not result.get('video_url') and result.get('draft_url') else 'final'
+    else:
+        shown = 'final' if previous and '/video?' in previous else 'draft'
     result['publish'] = None
-    if not record or record.get('profile') != shown or not (result.get('video_url') or result.get('draft_url')):
+    if not record or record.get('profile') != shown or not (current or previous):
         return result
     base = jobs.store.folder(project['id']).resolve()
     for kind in ('thumbnail', 'description'):
@@ -195,7 +201,8 @@ def present(jobs, project, result):
     result['publish'] = {'thumbnail_url': f"/media/{project['id']}/thumbnail?v={record['thumbnail']['sha256'][:12]}",
                          'description_url': f"/media/{project['id']}/description?v={record['description']['sha256'][:12]}",
                          'description': (base/record['description']['file']).read_text(encoding='utf-8'),
-                         'chapters': record.get('chapters', 0), 'chapters_note': record.get('chapters_note')}
+                         'chapters': record.get('chapters', 0), 'chapters_note': record.get('chapters_note'),
+                         'outdated': not current}
     captions = record.get('captions')
     if captions and (base/captions['file']).is_file() and file_hash(base/captions['file']) == captions['sha256']:
         result['publish']['captions_url'] = f"/media/{project['id']}/captions?v={captions['sha256'][:12]}"

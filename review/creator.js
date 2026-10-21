@@ -147,7 +147,7 @@ function renderCreator(){
   $('creator-placeholder-note').textContent=running?'The finished video will appear here automatically.':cancelled?'Completed stages are saved. Retry to continue.':project.source?.approval_required?'Review the script above, then approve it to generate your video.':'Generate the video, or open the editor to adjust your content.';
   $('creator-error').hidden=!failed;$('creator-error-detail').textContent=failed?job.error||'Generation failed. Retry or open the editor to review your content.':'';
   $('creator-download').hidden=!url;if(url){$('creator-download').href=url;$('creator-download').download=fileStem(state.doc?.title||project.topic)+'.mp4';}
-  renderPublishKit(project,currentUrl&&!running);
+  renderPublishKit(project,!!url&&!running);
   $('creator-retry').hidden=running||!!currentUrl||!!(project.source?.approval_required&&!(failed&&job?.action==='auto_generate')&&(!project.long_video&&project.document||project.chapter_details?.length&&project.chapter_details.every(c=>c.script)));
   $('creator-retry').textContent=project.source?.approval_required&&failed&&job?.action==='auto_generate'?'Retry script preparation':previous?'Generate updated video':failed||cancelled?'Retry generation':'Generate video';
   $('creator-edit').hidden=!document.body.classList.contains('simple-mode');
@@ -350,7 +350,9 @@ function renderPublishKit(project,show){
   renderSeo(kit);
   renderYouTube(project,kit);
   renderShorts(kit,project);
-  $('publish-note').textContent=kit.chapters?`Includes ${kit.chapters} chapter markers timed from the finished video.`:(kit.chapters_note||'');
+  const chapters=kit.chapters?`Includes ${kit.chapters} chapter markers timed from the finished video.`:(kit.chapters_note||'');
+  // A kit from before an update or a settings change still works; say what generating again would add.
+  $('publish-note').textContent=kit.outdated?`From your last finished render. Generate updated video to apply the latest improvements; this version can still be downloaded and uploaded. ${chapters}`:chapters;
 }
 /** Vertical Shorts made from the episode's scenes, each playable and downloadable. */
 function renderShorts(kit,project){
