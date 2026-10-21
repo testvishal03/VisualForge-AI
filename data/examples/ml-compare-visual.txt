@@ -1,0 +1,32 @@
+Your model scores one hundred percent in training, then fails in the real world. On the left, a model bends to pass through every training point. On the right, a model learns the simple trend. New test points show the difference: the wiggly model misses them, while the simple one stays close.
+
+```visual
+{"elements": [
+  {"type": "compare", "left": {"title": "Memorises", "sub": "100% on training, 60% on test", "color": "red"},
+   "right": {"title": "Generalises", "sub": "92% on training, 90% on test", "color": "green"},
+   "verdict": {"at": 2, "delay": 1.2, "winner": "right", "left": "Fails on new data", "right": "Works on new data"}, "at": 0},
+  {"type": "plot", "id": "over", "x": 520, "y": 540, "w": 640, "h": 420, "xRange": [0, 10], "yRange": [0, 10], "grid": false, "at": 0},
+  {"type": "plot", "id": "fit", "x": 1400, "y": 540, "w": 640, "h": 420, "xRange": [0, 10], "yRange": [0, 10], "grid": false, "at": 0},
+  {"type": "points", "plot": "over", "data": [[1, 2], [2, 4.2], [3, 3], [4, 5.4], [5, 4.6], [6, 6.8], [7, 6], [8, 8.2], [9, 7.6]], "classes": ["cyan"], "at": 0, "delay": 0.4},
+  {"type": "points", "plot": "fit", "data": [[1, 2], [2, 4.2], [3, 3], [4, 5.4], [5, 4.6], [6, 6.8], [7, 6], [8, 8.2], [9, 7.6]], "classes": ["cyan"], "at": 0, "delay": 0.4},
+  {"type": "curve", "plot": "over", "data": [[1, 2], [2, 4.2], [3, 3], [4, 5.4], [5, 4.6], [6, 6.8], [7, 6], [8, 8.2], [9, 7.6]], "color": "red", "at": 1},
+  {"type": "curve", "plot": "fit", "shape": {"type": "line", "slope": 0.72, "intercept": 1.6}, "color": "green", "at": 1, "delay": 0.8},
+  {"type": "points", "plot": "over", "data": [[2.5, 4.6, 1], [5.5, 5.6, 1], [7.5, 7.7, 1]], "classes": ["cyan", "yellow"], "r": 15, "at": 2},
+  {"type": "points", "plot": "fit", "data": [[2.5, 4.6, 1], [5.5, 5.6, 1], [7.5, 7.7, 1]], "classes": ["cyan", "yellow"], "r": 15, "at": 2}
+]}
+```
+
+Supervised and unsupervised learning can start from the very same data. With labels, the model learns which colour each point should be. Without labels, it can only find groups that sit close together, and a person decides what the groups mean.
+
+```visual
+{"elements": [
+  {"type": "compare", "left": {"title": "Supervised", "sub": "examples come with answers", "color": "cyan"},
+   "right": {"title": "Unsupervised", "sub": "no answers, only the data", "color": "purple"}, "at": 0},
+  {"type": "plot", "id": "sup", "x": 520, "y": 560, "w": 640, "h": 420, "xRange": [0, 10], "yRange": [0, 10], "grid": false, "at": 0},
+  {"type": "plot", "id": "uns", "x": 1400, "y": 560, "w": 640, "h": 420, "xRange": [0, 10], "yRange": [0, 10], "grid": false, "at": 0},
+  {"type": "points", "plot": "sup", "classes": ["cyan", "pink"], "at": 1,
+   "data": [[2, 2, 0], [2.6, 3.1, 0], [1.5, 3.4, 0], [3.1, 2.2, 0], [7, 7.4, 1], [7.8, 6.6, 1], [6.6, 8.1, 1], [8.2, 7.9, 1]]},
+  {"type": "clusters", "plot": "uns", "k": 2, "at": 2,
+   "data": [[2, 2], [2.6, 3.1], [1.5, 3.4], [3.1, 2.2], [7, 7.4], [7.8, 6.6], [6.6, 8.1], [8.2, 7.9]]}
+]}
+```

@@ -227,6 +227,34 @@ function Element({e, p, t, byId}: {e: CanvasElement; p: number; t: number; byId:
       {(e.labels ?? []).map((label, l) => pos[l] && <text key={`t${l}`} x={pos[l][0][0]} y={y0 + h + 50} textAnchor="middle" fontSize={28} fontWeight={600} fill={COLORS.muted} opacity={layerP(l)}>{label}</text>)}
     </g>;
   }
+  if (e.type === 'compare') {
+    // Two panels with titles and a "vs" divider; the verdict marks the loser with a cross and the winner with a tick.
+    const X = e.x ?? 80, Y = e.y ?? 150, W = e.w ?? 1760, H = e.h ?? 770, half = (W - 40)/2, v = e.verdict;
+    const shown = v ? reveal(t, v.t, .45) : 0;
+    const panel = (side: 'left'|'right', px: number) => {
+      const spec = side === 'left' ? e.left : e.right, ink = color(spec?.color, side === 'left' ? 'pink' : 'cyan');
+      const won = v ? v.winner === side : false, label = v?.[side];
+      return <g key={side}>
+        <rect x={px} y={Y} width={half} height={H} rx={22} fill={`${ink}0f`} stroke={shown > 0 ? (won ? COLORS.green : COLORS.red) : `${ink}66`}
+          strokeWidth={shown > 0 ? 3 + 3*shown : 3} opacity={v && !won ? 1 - .35*shown : 1}/>
+        <rect x={px} y={Y} width={half} height={74} rx={22} fill={`${ink}26`}/>
+        <text x={px + half/2} y={Y + (spec?.sub ? 30 : 38)} textAnchor="middle" dominantBaseline="central" fontSize={34} fontWeight={800} fill={ink}>{spec?.title}</text>
+        {spec?.sub && <text x={px + half/2} y={Y + 58} textAnchor="middle" dominantBaseline="central" fontSize={20} fontWeight={600} fill={COLORS.muted}>{spec.sub}</text>}
+        {shown > 0 && <g opacity={shown} transform={`translate(${px + half/2} ${Y + H - 52}) scale(${.8 + .2*shown})`}>
+          <rect x={-170} y={-30} width={340} height={60} rx={30} fill={won ? COLORS.green : COLORS.red}/>
+          <circle cx={-140} cy={0} r={18} fill={BG}/>
+          <path d={won ? 'M-149 0l7 7 12-14' : 'M-147 -7l14 14M-133 -7l-14 14'} stroke={won ? COLORS.green : COLORS.red} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+          <text x={14} y={0} textAnchor="middle" dominantBaseline="central" fontSize={26} fontWeight={800} fill={BG}>{label ?? (won ? 'Better' : 'Worse')}</text>
+        </g>}
+      </g>;
+    };
+    return <g opacity={p}>
+      {panel('left', X)}
+      {panel('right', X + half + 40)}
+      <circle cx={X + half + 20} cy={Y + H/2} r={30} fill={BG} stroke={COLORS.line} strokeWidth={3}/>
+      <text x={X + half + 20} y={Y + H/2} textAnchor="middle" dominantBaseline="central" fontSize={22} fontWeight={800} fill={COLORS.muted}>vs</text>
+    </g>;
+  }
   if (e.type === 'neuron') {
     // Inputs, then each input x weight in turn, then the sum with bias, the activation and the output.
     const inputs = e.inputs ?? [], weights = (e.weights as number[]) ?? [], n = inputs.length, S = e.step ?? .7;
@@ -507,7 +535,8 @@ export function CanvasArt({elements: given, t, previous}: {elements: CanvasEleme
   // screen from the first frame and glides to its new place, so the two scenes read as one story.
   const before = new Map((previous ?? []).filter(e => e.id && e.tOut === undefined).map(e => [`${e.id}:${e.type}`, e]));
   const carried = (e: CanvasElement) => e.id ? before.get(`${e.id}:${e.type}`) : undefined;
-  const elements = drawable(given).map(e => placed(e, t, carried(e)));
+  // A compare frame is the backdrop for what is drawn inside its panels, so it always goes first.
+  const elements = drawable(given).map(e => placed(e, t, carried(e))).sort((a, b) => Number(b.type === 'compare') - Number(a.type === 'compare'));
   const byId = new Map(elements.filter(e => e.id).map(e => [e.id!, e]));
   return <>
     <defs>{elements.filter(e => e.type === 'plot' && e.id).map(e => {

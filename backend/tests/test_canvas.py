@@ -249,6 +249,29 @@ class MachineLearningVisualTests(unittest.TestCase):
             with self.assertRaisesRegex(CanvasError, message):
                 validate({'elements': [bad]}, ['One.'])
 
+    def test_compare_panels_and_verdict(self):
+        from backend.services.canvas import layout_issues
+        spec = validate({'elements': [
+            {'type': 'compare', 'left': {'title': 'Before'}, 'right': {'title': 'After', 'color': 'green'},
+             'verdict': {'at': 1, 'delay': .5, 'winner': 'right', 'right': 'Better'}},
+            {'type': 'box', 'x': 500, 'y': 500, 'text': 'inside the left panel'}]}, ['One.', 'Two.'])
+        self.assertEqual(layout_issues(spec), [], 'what sits inside the panels is not an overlap')
+        beats = [{'text': 'One.', 'start': 0, 'end': 2}, {'text': 'Two.', 'start': 2.5, 'end': 4}]
+        self.assertEqual(timed(spec, beats)['elements'][0]['verdict'], {'winner': 'right', 'right': 'Better', 't': 3.0})
+        for bad, message in [({'type': 'compare', 'left': {'title': 'A'}, 'right': {'title': 'B'}, 'verdict': {'winner': 'middle'}}, 'verdict'),
+                             ({'type': 'compare', 'left': 'A', 'right': {'title': 'B'}}, 'title'),
+                             ({'type': 'box', 'x': 500, 'y': 500, 'verdict': {'winner': 'left'}}, 'unknown verdict|on a compare')]:
+            with self.assertRaisesRegex(CanvasError, message):
+                validate({'elements': [bad]}, ['One.'])
+
+    def test_the_compare_example_is_valid(self):
+        from backend.services.director import script_to_video, sentences
+        narration, specs, errors = extract((ROOT / 'data/examples/ml-compare-visual.txt').read_text(encoding='utf-8'))
+        self.assertEqual(errors, [])
+        video = script_to_video('Compare', narration, keep_paragraphs=True)
+        for scene, spec in zip(video.scenes, specs):
+            validate(spec, sentences(scene.narration))
+
     def test_the_neuron_descent_sequence_example_is_valid(self):
         from backend.services.director import script_to_video, sentences
         narration, specs, errors = extract((ROOT / 'data/examples/dl-neuron-descent-sequence-visual.txt').read_text(encoding='utf-8'))

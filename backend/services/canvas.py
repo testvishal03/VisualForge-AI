@@ -72,6 +72,9 @@ TYPES = {
     'attention': ({'x', 'y', 'w', 'tokens', 'focus', 'weights'}, {'step', 'color'}),
     # Diffusion: a pixel picture that emerges from noise over a few denoising steps.
     'denoise': ({'x', 'y', 'image'}, {'cell', 'stages', 'step', 'color'}),
+    # Two labelled panels side by side (wrong vs right, before vs after); other elements are placed inside them.
+    # An optional "verdict" marks one side wrong and the other right when its sentence is spoken.
+    'compare': ({'left', 'right'}, {'x', 'y', 'w', 'h', 'verdict'}),
 }
 COMMON = {'id', 'type', 'at', 'delay', 'word', 'out', 'pulse', 'moveTo', 'dim', 'typing'}
 ML_KEYS = {'xRange', 'yRange', 'xLabel', 'yLabel', 'grid', 'plot', 'data', 'classes', 'stagger', 'shape', 'start', 'path',
@@ -79,7 +82,7 @@ ML_KEYS = {'xRange', 'yRange', 'xLabel', 'yLabel', 'grid', 'plot', 'data', 'clas
            'prefix', 'suffix', 'decimals', 'root', 'k', 'init', 'iterations', 'scores', 'cell', 'heat', 'rowLabels', 'colLabels', 'weights'}
 TIMED = {'trace', 'window', 'reveal', 'flow'}  # nested {"at": sentence, ...} actions, timed like moveTo
 MAX_TREE_NODES, MAX_TREE_DEPTH = 15, 4
-ML_KEYS |= {'inputs', 'bias', 'activation', 'center', 'origin', 'scale', 'rate', 'moves', 'tokens', 'unit', 'outputs', 'focus', 'image', 'stages', 'step'}
+ML_KEYS |= {'left', 'right', 'inputs', 'bias', 'activation', 'center', 'origin', 'scale', 'rate', 'moves', 'tokens', 'unit', 'outputs', 'focus', 'image', 'stages', 'step'}
 ACTIVATIONS = {'relu': lambda z: max(0.0, z), 'sigmoid': lambda z: 1 / (1 + math.exp(-max(-60, min(60, z)))),
                'tanh': math.tanh, 'step': lambda z: 1.0 if z >= 0 else 0.0, 'linear': lambda z: z}
 SAMPLES = 60  # points used to draw a curve given by a formula
@@ -251,6 +254,17 @@ def _ml_value(key, value, where, element_type):
         return value
     if key == 'cell':
         return _number(value, 24, 160, f'{where} cell')
+    if key in ('left', 'right') and element_type == 'compare':
+        if not isinstance(value, dict) or 'title' not in value or set(value) - {'title', 'sub', 'color'}:
+            raise CanvasError(f'{where}: {key} is {{"title": "Memorises", "sub": "optional second line", "color": "red"}}')
+        side = {'title': _text(value['title'], f'{where} {key} title', 32)}
+        if value.get('sub'):
+            side['sub'] = _text(value['sub'], f'{where} {key} sub', 60)
+        if 'color' in value:
+            if value['color'] not in COLORS:
+                raise CanvasError(f'{where}: {key} color must be one of {", ".join(sorted(COLORS))}')
+            side['color'] = value['color']
+        return side
     if key == 'weights' and element_type in ('neuron', 'attention'):
         if not isinstance(value, list) or not 1 <= len(value) <= 8 or any(type(v) not in (int, float) or not math.isfinite(v) for v in value):
             raise CanvasError(f'{where}: weights lists 1 to 8 numbers')
@@ -539,6 +553,13 @@ def validate(spec, sentences):
             if not isinstance(dim, dict) or set(dim) - {'at', 'delay'} or type(dim.get('at', 0)) is not int:
                 raise CanvasError(f'{where}: "dim" is {{"at": sentence, "delay": seconds}}')
             row['dim'] = {'at': min(dim.get('at', 0), len(sentences) - 1), 'delay': _number(dim.get('delay', 0), 0, 10, f'{where} dim delay')}
+        if 'verdict' in element:
+            verdict = element['verdict']
+            if element['type'] != 'compare' or not isinstance(verdict, dict) or set(verdict) - {'at', 'delay', 'winner', 'left', 'right'} \
+                    or verdict.get('winner') not in ('left', 'right') or type(verdict.get('at', 0)) is not int:
+                raise CanvasError(f'{where}: "verdict" is {{"at": sentence, "delay": seconds, "winner": "left" or "right", "left": "short label", "right": "short label"}} on a compare')
+            row['verdict'] = {'at': min(verdict.get('at', 0), len(sentences) - 1), 'delay': _number(verdict.get('delay', 0), 0, 10, f'{where} verdict delay'),
+                              'winner': verdict['winner'], **{k: _text(verdict[k], f'{where} verdict {k}', 24) for k in ('left', 'right') if verdict.get(k)}}
         for action in ('window', 'reveal', 'flow'):
             if action not in element:
                 continue
@@ -581,7 +602,7 @@ def validate(spec, sentences):
             row['typing'] = element['typing']
         for key in (required | optional) & set(element):
             value = element[key]
-            if key in TIMED:
+            if key in TIMED or key == 'verdict':
                 continue  # checked above
             if key in ML_KEYS:
                 row[key] = _ml_value(key, value, where, element['type'])
@@ -663,7 +684,8 @@ CHAR = .56                    # average bold character width, as a share of the 
 TEXT_SIZES = {'title': 140, 'h2': 64, 'body': 34, 'small': 28}
 CAPTION_TOP = 945             # the caption bar starts here
 # Overlays meant to sit on other elements: connectors, data drawn on plots, and small badges.
-OVERLAYS = {'arrow', 'mover', 'line', 'points', 'curve', 'dot', 'segments', 'region', 'clusters', 'descent'}
+# Drawn over or under other elements by design, so they never count as overlapping (compare is a backdrop).
+OVERLAYS = {'arrow', 'mover', 'line', 'points', 'curve', 'dot', 'segments', 'region', 'clusters', 'descent', 'compare'}
 BADGES = {'check', 'cross', 'icon'}
 
 
@@ -860,9 +882,11 @@ def timed(spec, beats):
         return round(cue_time(beat, spoken) + delay, 3)
     elements = []
     for row in spec['elements']:
-        timed_row = {k: v for k, v in row.items() if k not in ('at', 'delay', 'word', 'out', 'pulse', 'moveTo', 'dim', 'trace', 'window', 'reveal', 'flow')}
+        timed_row = {k: v for k, v in row.items() if k not in ('at', 'delay', 'word', 'out', 'pulse', 'moveTo', 'dim', 'trace', 'window', 'reveal', 'flow', 'verdict')}
         if 'trace' in row:
             timed_row['trace'] = {'t': moment(row['trace']['at'], row['trace']['delay']), 'path': row['trace']['path']}
+        if 'verdict' in row:
+            timed_row['verdict'] = {**{k: v for k, v in row['verdict'].items() if k not in ('at', 'delay')}, 't': moment(row['verdict']['at'], row['verdict']['delay'])}
         for action in ('window', 'reveal', 'flow'):
             if action in row:
                 timed_row[action] = {**{k: v for k, v in row[action].items() if k not in ('at', 'delay')},

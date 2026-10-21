@@ -7,7 +7,7 @@ import type {Scene} from './types.ts';
 export type CanvasPoint = string | [number, number];
 export type CanvasElement = {
   type: 'box'|'arrow'|'bubble'|'pill'|'check'|'cross'|'stamp'|'text'|'headline'|'bracket'|'ring'|'bar'|'icon'|'mover'|'line'
-    |'plot'|'points'|'curve'|'dot'|'segments'|'region'|'table'|'network'|'counter'|'tree'|'clusters'|'folds'|'grid'|'neuron'|'descent'|'rnn'|'attention'|'denoise';
+    |'plot'|'points'|'curve'|'dot'|'segments'|'region'|'table'|'network'|'counter'|'tree'|'clusters'|'folds'|'grid'|'neuron'|'descent'|'rnn'|'attention'|'denoise'|'compare';
   id?: string; t: number; tOut?: number; tPulse?: number;
   x?: number; y?: number; w?: number; h?: number; r?: number; x1?: number; x2?: number;
   text?: string; sub?: string; label?: string; name?: string; icon?: string;
@@ -29,6 +29,9 @@ export type CanvasElement = {
   /** Neuron, gradient descent, unrolled RNN, attention arcs and denoising (results computed by the backend). */
   inputs?: number[]; bias?: number; activation?: string; products?: number[]; sum?: number; output?: number;
   center?: [number, number]; origin?: [number, number]; scale?: [number, number]; rate?: number; moves?: number;
+  /** Compare: two labelled panels, and a verdict marking one wrong and one right. */
+  left?: {title: string; sub?: string; color?: string}; right?: {title: string; sub?: string; color?: string};
+  verdict?: {t: number; winner: 'left'|'right'; left?: string; right?: string};
   tokens?: string[]; unit?: string; outputs?: string[]; focus?: number; image?: number[][]; stages?: number; step?: number;
   /** Later movement, a fade into the background, and typed-out text. */
   move?: {t: number; x: number; y: number; dur: number}; tDim?: number; typing?: boolean;
@@ -68,7 +71,7 @@ export const COLORS: Record<string, string> = {
 export const BG = '#0b1020', PANEL = '#151d36';
 export const SIZES: Record<string, [number, number]> = {title: [140, 900], h2: [64, 750], body: [34, 600], small: [28, 600]};
 const TYPES = ['box','arrow','bubble','pill','check','cross','stamp','text','headline','bracket','ring','bar','icon','mover','line',
-  'plot','points','curve','dot','segments','region','table','network','counter','tree','clusters','folds','grid','neuron','descent','rnn','attention','denoise'];
+  'plot','points','curve','dot','segments','region','table','network','counter','tree','clusters','folds','grid','neuron','descent','rnn','attention','denoise','compare'];
 
 export function validateCanvas(scene: Scene) {
   const c = scene.canvas;
@@ -130,6 +133,7 @@ export function bounds(e: CanvasElement): {x0: number; y0: number; x1: number; y
   if (e.type === 'bar') return {x0: x, y0: y, x1: x + (e.w ?? 100), y1: y + (e.h ?? 30)};
   if (e.type === 'plot' || e.type === 'network') return {x0: x - (e.w ?? 800)/2, y0: y - (e.h ?? 500)/2, x1: x + (e.w ?? 800)/2, y1: y + (e.h ?? 500)/2};
   if (e.type === 'table') {const {w, h} = tableSize(e); return {x0: x, y0: y, x1: x + w, y1: y + h};}
+  if (e.type === 'compare') return {x0: e.x ?? 80, y0: e.y ?? 150, x1: (e.x ?? 80) + (e.w ?? 1760), y1: (e.y ?? 150) + (e.h ?? 770)};
   if (e.type === 'neuron') return {x0: x - 520, y0: y - 230, x1: x + 520, y1: y + 230};
   if (e.type === 'rnn') return {x0: x, y0: y - 250, x1: x + (e.w ?? 1200), y1: y + 190};
   if (e.type === 'attention') return {x0: x, y0: y - 230, x1: x + (e.w ?? 1200), y1: y + 120};

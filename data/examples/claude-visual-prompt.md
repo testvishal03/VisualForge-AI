@@ -64,6 +64,7 @@ Element types:
 - bar: {"x","y" (top-left), "w","h", "color", "text"} — a filled block, for levels or ratings
 - icon: {"x","y", "name": a concept word, "size", "color"}
 - line: {"points": [[x,y], ...], "color", "dashed"}
+- compare: {"left": {"title": "Memorises", "sub": "100% train, 60% test", "color": "red"}, "right": {"title": "Generalises", "color": "green"}, "verdict": {"at": sentence, "winner": "right", "left": "Fails on new data", "right": "Works on new data"}, "x","y","w","h" (optional; default the whole stage)} — two labelled panels side by side for wrong vs right, before vs after, with vs without. Put the other elements inside each half (left half x 100-900, right half x 1020-1820, below y 240). The verdict marks the loser with a red cross and the winner with a green tick when its sentence is spoken. Use it whenever the narration contrasts two things.
 
 Data and machine-learning visuals (a "plot" gives other elements data coordinates):
 - plot: {"id", "x","y" (centre), "w","h", "xRange": [low, high], "yRange": [low, high], "xLabel", "yLabel", "grid": true|false} — axes that draw themselves

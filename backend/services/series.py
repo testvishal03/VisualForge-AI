@@ -24,6 +24,7 @@ PRESETS = {
                    'K-Means Clustering', 'Model Evaluation', 'Accuracy, Precision, Recall, F1', 'Confusion Matrix',
                    'Cross Validation', 'Feature Engineering', 'End-to-End ML Project'],
         'guide': GENERAL_GUIDE + """
+- Contrasts (supervised vs unsupervised, overfit vs good fit, training vs test) use a "compare" element with a verdict.
 - Data is points on a plot; a fitted model is a curve; datasets are tables; decision trees use "tree", K-means "clusters",
   cross-validation "folds"; accuracy and scores are counters.""",
     },
