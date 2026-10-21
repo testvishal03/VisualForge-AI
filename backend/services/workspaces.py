@@ -28,6 +28,16 @@ def next_topic(workspace, project_topics=()):
     return topics[index + 1] if index + 1 < len(topics) else None
 
 
+def upcoming_topic(workspace, project_titles=()):
+    """The first playlist topic that no episode covers yet (matched by title, ignoring case), or None."""
+    made = [t.casefold().strip() for t in project_titles if t]
+    for topic in workspace.get('topics', []):
+        key = topic.casefold().strip()
+        if not any(key == m or key in m or m in key for m in made):
+            return topic
+    return None
+
+
 LOGO_LIMIT = 300_000
 LOGO_TYPES = ('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/svg+xml;base64,')
 
@@ -82,6 +92,9 @@ class Workspaces:
         pending = [p for p in projects if not accepted(self.store, p)]
         w['active_project'] = pending[-1]['id'] if pending else None
         w['next_topic'] = next_topic(w, [p['topic'] for p in projects if accepted(self.store,p)]) if w['kind'] == 'series' and not pending else None
+        # The first topic with no video yet, whether or not earlier videos were marked finished.
+        w['made_topics'] = [p['topic'] for p in projects]
+        w['upcoming_topic'] = upcoming_topic(w, w['made_topics']) if w['kind'] == 'series' else None
         return w
 
     def list(self):

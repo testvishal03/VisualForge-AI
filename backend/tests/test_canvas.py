@@ -185,6 +185,14 @@ class MachineLearningVisualTests(unittest.TestCase):
         self.assertAlmostEqual(leaky['data'][0][1], -.2)
         self.assertAlmostEqual(tanh['data'][-1][1], .964, places=3)
 
+    def test_upcoming_topic_skips_topics_that_already_have_a_video(self):
+        from backend.services.workspaces import MACHINE_LEARNING_TOPICS as topics, upcoming_topic
+        made = ['AI vs ML vs Deep Learning', 'Supervised Learning', 'Unsupervised Learning', 'what is machine learning?',
+                'Reinforcement Learning', 'Features and Labels', 'Training vs Testing Data']
+        self.assertEqual(upcoming_topic({'topics': topics}, made), 'Overfitting and Underfitting')
+        self.assertEqual(upcoming_topic({'topics': topics}, []), 'What is Machine Learning?')
+        self.assertIsNone(upcoming_topic({'topics': ['A', 'B']}, ['A', 'B']))
+
     def test_viewer_confusions_reach_the_claude_prompt(self):
         from backend.services.claude_prompt import episode_prompt
         from backend.services.series import recognise

@@ -196,7 +196,15 @@ $('creator-current').onclick=()=>guarded(()=>openProject(state.job.project));
 
 function renderPlaylistSuggestion(){
   const w=state.spaces.find(w=>w.id===$('studio-workspace').value);
-  $('playlist-suggestion').hidden=!w?.next_topic&&!w?.active_project;
+  $('playlist-suggestion').hidden=!w?.next_topic&&!w?.active_project&&!w?.upcoming_topic;
+  // Which episode the Claude prompt is for: the next topic with no video yet, or any topic chosen here.
+  const picker=$('playlist-prompt-topic'),made=new Set((w?.made_topics||[]).map(t=>t.trim().toLowerCase()));
+  const topics=w?.topics||[];
+  picker.parentElement.hidden=!topics.length;
+  if(picker.dataset.space!==(w?.id||'')||picker.options.length!==topics.length){
+    picker.replaceChildren(...topics.map((t,i)=>{const o=element('option',`${i+1}. ${t}${made.has(t.trim().toLowerCase())?'  ✓ made':''}`);o.value=t;return o;}));
+    picker.value=w?.next_topic||w?.upcoming_topic||topics[0]||'';picker.dataset.space=w?.id||'';
+  }
   $('playlist-next-label').textContent=w?.active_project?'Your current video is still in review. Refine it before moving on.':w?.next_topic?`Next lesson: ${w.next_topic}`:'';
   $('playlist-use-next').textContent=w?.active_project?'Continue current video':'Use suggested topic';
   loadQueue().catch(()=>{});
@@ -251,7 +259,8 @@ $('queue-clear').onclick=()=>guarded(async()=>{await api('/api/queue/clear',{});
 /** Copy the Claude prompt for this playlist's next episode; Claude's answer goes into Paste a script. */
 $('playlist-claude-prompt').onclick=()=>guarded(async()=>{
   const w=state.spaces.find(w=>w.id===$('studio-workspace').value);if(!w)return;
-  const result=await api(`/api/workspaces/${w.id}/claude-prompt`,{});
+  const chosen=$('playlist-prompt-topic').value;
+  const result=await api(`/api/workspaces/${w.id}/claude-prompt`,chosen?{topic:chosen}:{});
   let copied=true;try{await navigator.clipboard.writeText(result.prompt);}catch{copied=false;}
   creatorMode='script';$('studio-title').value=result.topic;updateCreatorInput();
   if(!copied){$('studio-script').value=result.prompt;$('studio-script').select();}

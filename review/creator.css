@@ -93,3 +93,4 @@ label.check{display:flex;gap:10px;align-items:flex-start;text-align:left;font-we
 .yt-edit{margin-top:14px;padding:16px;border:1px solid var(--line);border-radius:12px;background:#fbfcfb}.yt-edit h4{margin:0 0 6px}
 .yt-schedule-note{flex-basis:100%;margin:0}
 .episode-review img.stale,img.stale{opacity:.7;filter:grayscale(.35)}
+.prompt-topic{display:inline-flex;align-items:center;gap:6px;margin:0 6px 0 0;font-size:12px;font-weight:600}.prompt-topic select{width:auto;max-width:280px;padding:6px 8px;font-size:12px}

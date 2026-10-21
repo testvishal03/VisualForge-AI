@@ -344,7 +344,7 @@ def make_server(port=8765, root=ROOT, directory=None):
                     from backend.services.claude_prompt import episode_prompt
                     from backend.services.series import recognise
                     workspace = jobs.workspaces.get(prompt_match[1])
-                    topic = body.get('topic') or workspace.get('next_topic') or (workspace.get('topics') or [None])[0]
+                    topic = body.get('topic') or workspace.get('next_topic') or workspace.get('upcoming_topic') or (workspace.get('topics') or [None])[0]
                     minutes = body.get('minutes', 4)
                     if not isinstance(topic, str) or not topic.strip() or len(topic) > 200:
                         raise ValueError('Choose a topic for the episode.')
