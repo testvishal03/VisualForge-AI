@@ -52,6 +52,23 @@ def start_script_project(store, jobs, *, workspace_id, text, title=None, profile
     return project
 
 
+def regenerate(store, jobs, project_id):
+    """Make an existing video again with the current app and settings (what "Generate updated video" does)."""
+    project = store.load(project_id)
+    source = project.get('source') or {}
+    if source.get('automatic') or 'long_video' in project:
+        action = 'auto_generate'
+    elif project.get('document'):
+        from backend.services.run_state import fingerprint
+        if project.get('storyboard_approved') != fingerprint(project['document']):
+            project = store.approve_storyboard(project_id, project['revision'])  # its script was already made into a video
+        action = 'render' if source.get('profile') == 'final' else 'render_draft'
+    else:
+        action = 'generate'
+    jobs.start(project_id, action)
+    return project
+
+
 def check_script(text):
     """The problems start_script_project would raise, found when the script is queued, not hours later."""
     from backend.services import seo as seo_block
@@ -82,7 +99,7 @@ class EpisodeQueue:
         self.store, self.jobs, self.interval = store, jobs, interval
         self.path = store.directory/'queue.json'
         self.lock = threading.RLock()
-        self.launch = launch or (lambda item: start_script_project(
+        self.launch = launch or (lambda item: regenerate(store, jobs, item['project']) if item.get('kind') == 'update' else start_script_project(
             store, jobs, workspace_id=item['workspace_id'], text=item['text'], title=item.get('title'),
             profile=item['profile'], automatic=True))
         self.stopped = threading.Event()
@@ -106,7 +123,29 @@ class EpisodeQueue:
 
     def list(self):
         """Queue rows without the script text, which can be long."""
-        return [{k: v for k, v in item.items() if k != 'text'} | {'words': len(item['text'].split())} for item in self.read()]
+        return [{k: v for k, v in item.items() if k != 'text'} | {'words': len(item.get('text', '').split())} for item in self.read()]
+
+    def add_updates(self, workspace_id):
+        """Queue every video of a workspace that is out of date (made before an update or a settings change)."""
+        workspace = self.jobs.workspaces.get(workspace_id)
+        with self.lock:
+            items = self.read()
+            queued = {i.get('project') for i in items if i.get('kind') == 'update' and i['status'] in ('waiting', 'running')}
+            rows = []
+            for project_id in workspace['episodes']:
+                if project_id in queued:
+                    continue
+                shown = self.jobs.present(self.store.load(project_id))
+                if shown.get('previous_export_url') and not (shown.get('video_url') or shown.get('draft_url')):
+                    rows.append({'id': secrets.token_hex(6), 'kind': 'update', 'workspace_id': workspace_id, 'project': project_id,
+                                 'name': f"Update: {shown.get('topic') or project_id}", 'status': 'waiting', 'added': time.time()})
+            if not rows:
+                raise ValueError('Every video in this workspace is already up to date (or queued).')
+            if len(items) + len(rows) > MAX_ITEMS:
+                raise ValueError(f'The queue holds at most {MAX_ITEMS} items; clear finished ones first.')
+            self.write(items + rows)
+        self.tick()
+        return self.list()
 
     def add(self, workspace_id, scripts, profile='final'):
         workspace = self.jobs.workspaces.get(workspace_id)

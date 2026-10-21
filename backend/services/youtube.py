@@ -28,7 +28,9 @@ TOKEN_URL = 'https://oauth2.googleapis.com/token'
 REVOKE_URL = 'https://oauth2.googleapis.com/revoke'
 API = 'https://www.googleapis.com/youtube/v3'
 UPLOAD = 'https://www.googleapis.com/upload/youtube/v3'
-SCOPE = 'https://www.googleapis.com/auth/youtube'
+# Manage the channel's videos and playlists; force-ssl is what YouTube requires to read and reply to comments.
+SCOPE = 'https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl'
+COMMENTS_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl'
 CHUNK = 8 * 1024 * 1024  # resumable upload chunks must be multiples of 256 KiB
 EDUCATION = '27'
 PRIVACY = {'public', 'unlisted', 'private'}
@@ -136,7 +138,9 @@ class YouTube:
     def save_token(self, token):
         previous = self.token() or {}
         record = {'refresh_token': token.get('refresh_token') or previous.get('refresh_token'),
-                  'access_token': token['access_token'], 'expires': time.time() + int(token.get('expires_in', 3600)) - 60}
+                  'access_token': token['access_token'], 'expires': time.time() + int(token.get('expires_in', 3600)) - 60,
+                  # What the sign-in allows; older sign-ins lack the comment permission and must reconnect to reply.
+                  'scope': token.get('scope') or previous.get('scope', '')}
         self.folder.mkdir(parents=True, exist_ok=True)
         write_json_atomic(self.token_path, record)
 
@@ -182,7 +186,7 @@ class YouTube:
 
     def status(self):
         """Setup state for the studio, without calling Google (the channel was saved when connecting)."""
-        result = {'configured': bool(self.client()), 'connected': bool(self.token())}
+        result = {'configured': bool(self.client()), 'connected': bool(self.token()), 'can_comment': self.can_comment()}
         if result['connected']:
             try:
                 result['channel'] = json.loads((self.folder/'channel.json').read_text(encoding='utf-8'))
@@ -265,7 +269,36 @@ class YouTube:
                              'tags': item['snippet'].get('tags', []), 'privacy': item['status'].get('privacyStatus'),
                              'publish_at': item['status'].get('publishAt'), 'upload_status': item['status'].get('uploadStatus'),
                              'processing': (item.get('processingDetails') or {}).get('processingStatus'),
-                             'views': int((item.get('statistics') or {}).get('viewCount', 0))} for item in data.get('items') or []}
+                             'views': int((item.get('statistics') or {}).get('viewCount', 0)),
+                             'likes': int((item.get('statistics') or {}).get('likeCount', 0)),
+                             'comments': int((item.get('statistics') or {}).get('commentCount', 0))} for item in data.get('items') or []}
+
+    def can_comment(self):
+        token = self.token() or {}
+        return COMMENTS_SCOPE in (token.get('scope') or '').split()
+
+    def comments(self, video_id, limit=20):
+        """The newest top-level comments on a video, with whether the channel has already replied."""
+        if not self.can_comment():
+            raise ValueError('To read and answer comments, VisualForge needs one more permission: click Disconnect, then Connect YouTube channel again.')
+        _, _, data = self.call('GET', f'{API}/commentThreads?part=snippet,replies&videoId={video_id}&maxResults={limit}&order=time&textFormat=plainText')
+        channel = (json.loads((self.folder/'channel.json').read_text(encoding='utf-8')) if (self.folder/'channel.json').is_file() else {}).get('id')
+        found = []
+        for item in data.get('items') or []:
+            top = item['snippet']['topLevelComment']['snippet']
+            replies = [r['snippet'] for r in (item.get('replies') or {}).get('comments', [])]
+            found.append({'id': item['snippet']['topLevelComment']['id'], 'author': top.get('authorDisplayName', ''),
+                          'text': top.get('textDisplay') or top.get('textOriginal', ''), 'likes': top.get('likeCount', 0),
+                          'published': top.get('publishedAt'), 'replies': item['snippet'].get('totalReplyCount', 0),
+                          'answered': any((r.get('authorChannelId') or {}).get('value') == channel for r in replies) if channel else False})
+        return found
+
+    def reply(self, comment_id, text):
+        """Answer a comment as the channel."""
+        if not self.can_comment():
+            raise ValueError('To answer comments, VisualForge needs one more permission: click Disconnect, then Connect YouTube channel again.')
+        _, _, data = self.call('POST', f'{API}/comments?part=snippet', {'snippet': {'parentId': comment_id, 'textOriginal': text}})
+        return {'id': data.get('id'), 'text': (data.get('snippet') or {}).get('textOriginal', text)}
 
     def update_video(self, video_id, title, description, tags, privacy, publish_at=None):
         """Change a video's title, description, tags and visibility (all of snippet and status are replaced)."""
@@ -510,7 +543,7 @@ def manage(youtube, folder: Path, video_id, action, body=None):
         for i in items:
             if i.get('video_id') in current:
                 info = current[i['video_id']]
-                i.update(title=info['title'], privacy=info['privacy'], views=info['views'], processing=info['processing'])
+                i.update(title=info['title'], privacy=info['privacy'], views=info['views'], likes=info['likes'], comments=info['comments'], processing=info['processing'])
                 i.pop('publish_at', None)
                 if info['publish_at']:
                     i['publish_at'] = info['publish_at']

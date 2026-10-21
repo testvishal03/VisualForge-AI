@@ -371,10 +371,20 @@ def make_server(port=8765, root=ROOT, directory=None):
                 if path == '/api/youtube/disconnect':
                     youtube.disconnect()
                     return self.json_response(youtube.status())
-                video_action = re.fullmatch(r'/api/projects/([a-f0-9]{12})/youtube/([A-Za-z0-9_-]{2,64})/(details|update|delete|refresh)', path)
+                video_action = re.fullmatch(r'/api/projects/([a-f0-9]{12})/youtube/([A-Za-z0-9_-]{2,64})/(details|update|delete|refresh|comments|reply)', path)
                 if video_action:
                     project = store.load(video_action[1]); jobs.workspaces.require_active(project['id'])
                     folder = store.folder(project['id'])
+                    if video_action[3] in ('comments', 'reply'):
+                        record = uploaded(folder) or {}
+                        if video_action[2] not in [record.get('video_id')] + [x.get('video_id') for x in record.get('shorts') or []]:
+                            raise ValueError('That video does not belong to this project.')
+                        if video_action[3] == 'comments':
+                            return self.json_response({'comments': youtube.comments(video_action[2])})
+                        text = body.get('text')
+                        if not isinstance(text, str) or not 1 <= len(text.strip()) <= 2000 or not isinstance(body.get('comment'), str):
+                            raise ValueError('Write a reply of up to 2000 characters.')
+                        return self.json_response(youtube.reply(body['comment'], text.strip()))
                     if video_action[3] == 'details':
                         return self.json_response(video_details(youtube, folder, video_action[2]))
                     return self.json_response({'uploaded': manage_video(youtube, folder, video_action[2], video_action[3], body)})
@@ -385,6 +395,21 @@ def make_server(port=8765, root=ROOT, directory=None):
                     return self.json_response({**youtube.status(), 'upload': uploads.state, 'uploaded': None}, 202)
                 if path == '/api/queue':
                     return self.json_response(queue.add(body.get('workspace_id'), body.get('scripts'), body.get('profile', 'final')), 201)
+                question = re.fullmatch(r'/api/workspaces/([a-f0-9]{12})/viewer-question', path)
+                if question:
+                    # A viewer's comment becomes a line of the workspace's Viewer questions, for that episode's topic.
+                    text, topic = body.get('text'), body.get('topic')
+                    if not isinstance(text, str) or not text.strip() or topic is not None and not isinstance(topic, str):
+                        raise ValueError('Send the comment text.')
+                    clean = ' '.join(text.split())[:400]
+                    line = f'{topic.strip()}: A viewer asked: "{clean}"' if topic and topic.strip() else f'A viewer asked: "{clean}"'
+                    current = jobs.workspaces.get(question[1]).get('viewer_questions') or ''
+                    if line in current:
+                        raise ValueError('This comment is already in Viewer questions.')
+                    return self.json_response(jobs.workspaces.change(question[1], 'save', {'viewer_questions': (current + '\n' + line).strip()}))
+                update_all = re.fullmatch(r'/api/workspaces/([a-f0-9]{12})/update-all', path)
+                if update_all:
+                    return self.json_response(queue.add_updates(update_all[1]), 201)
                 if path == '/api/queue/clear':
                     return self.json_response(queue.clear_finished())
                 queued = re.fullmatch(r'/api/queue/([a-f0-9]{12})/(remove|retry|up)', path)
