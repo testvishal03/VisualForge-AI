@@ -223,6 +223,26 @@ class YouTubeTests(unittest.TestCase):
         self.assertEqual(shares[-1], 1.0)
         self.assertEqual(self.google.metadata['snippet']['categoryId'], yt.EDUCATION)
         self.assertFalse(self.google.metadata['status']['selfDeclaredMadeForKids'])
+        self.assertNotIn('notifySubscribers', self.google.requests[-2][1])
+        self.youtube.upload(video, yt.snippet('Test', 'About', []), 'private', notify=False)
+        self.assertIn('notifySubscribers=false', next(u for m, u, *_ in reversed(self.google.requests) if 'uploadType=resumable' in u))
+
+    def test_episode_plan_takes_the_edited_description_and_chosen_shorts(self):
+        folder = self.root/'p1'
+        folder.mkdir()
+        project = {'id': 'p1', 'topic': 'ML', 'render': {'file': 'video.mp4'}, 'source': {'seo': {'shorts': [{'title': 'One'}, {'title': 'Two'}]}},
+                   'publish': {'thumbnail': {'file': 'thumbnail.png'}, 'shorts': [{'file': 'short-1.mp4', 'hook': 'A'}, {'file': 'short-2.mp4', 'hook': 'B'}]}}
+        kit = {'description': 'Kit text', 'tags': ['ml'], 'shorts': [{'url': '/media/p1/short/1?v=1'}, {'url': '/media/p1/short/2?v=2'}]}
+        jobs = type('Jobs', (), {'present': lambda self, p: {'publish': kit, 'video_url': '/media/p1/video?v=1'},
+                                 'store': type('Store', (), {'folder': lambda self, i: folder})()})()
+        plan = yt.episode_plan(jobs, project, {'title': ' Mine ', 'description': 'Edited', 'shorts': [2], 'notify': False})
+        self.assertEqual((plan['title'], plan['description'], plan['notify']), ('Mine', 'Edited', False))
+        self.assertEqual([s['title'] for s in plan['shorts']], ['Two'])
+        self.assertEqual(yt.episode_plan(jobs, project, {})['description'], 'Kit text')
+        self.assertEqual(yt.episode_plan(jobs, project, {'shorts': False}).get('shorts'), None)
+        for bad in ({'description': '  '}, {'shorts': ['1']}):
+            with self.assertRaises(ValueError):
+                yt.episode_plan(jobs, project, bad)
 
     def test_snippet_respects_youtube_limits(self):
         meta = yt.snippet('x' * 150, 'Use <this> & that', ['machine learning'] * 40)

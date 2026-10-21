@@ -15,15 +15,23 @@
     <link rel="stylesheet" href="/creator.css" />
   </head>
   <body class="simple-mode is-loading">
+    <div id="sidebar-overlay" class="sidebar-overlay" hidden></div>
     <header class="topbar">
-      <div class="brand">
-        <span class="brandmark">V<span>F</span></span
-        >VisualForge <span class="brand-sub">VIDEO STUDIO</span>
+      <div class="topbar-left">
+        <button id="sidebar-toggle" class="sidebar-toggle-btn" aria-label="Toggle navigation" title="Toggle navigation">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
+        <div class="brand">
+          <span class="brandmark">V<span>F</span></span>VisualForge <span class="brand-sub">VIDEO STUDIO</span>
+        </div>
       </div>
-      <span class="local"
-        ><i></i> <span id="model-status">Local workspace</span></span
-      >
-      <button id="creator-current" class="secondary" hidden>Return to generation</button>
+      <div class="topbar-right">
+        <span class="local"><i></i> <span id="model-status">Local workspace</span></span>
+        <button id="theme-toggle" class="theme-toggle-btn" aria-label="Toggle dark mode" title="Toggle Dark / Light Studio Theme">
+          <span id="theme-icon">🌙</span>
+        </button>
+        <button id="creator-current" class="secondary" hidden>Return to generation</button>
+      </div>
     </header>
     <div class="app-shell">
       <aside class="sidebar">
@@ -125,12 +133,23 @@
 <p class="helper">Public uploads: YouTube keeps videos uploaded through a new API project <b>private</b> until the project passes Google's free YouTube API audit (request it from the API's quota page). Until then, VisualForge reports what YouTube actually applied.</p></div>
 <div id="yt-connect" hidden><div class="result-actions"><button id="yt-connect-btn" type="button" class="primary">Connect YouTube channel</button><button id="yt-client-reset" type="button" class="text-button">Replace OAuth client</button></div><p class="helper">Opens Google sign-in in a new tab. After you allow access, come back here.</p></div>
 <div id="yt-ready" hidden><p class="helper">Channel: <b id="yt-channel"></b> <button id="yt-disconnect" type="button" class="text-button">Disconnect</button></p><p id="yt-channel-error" class="yt-error" role="alert" hidden></p>
-<div class="yt-form"><label>Title<select id="yt-title"></select></label><label>Visibility<select id="yt-privacy"><option value="public">Public</option><option value="unlisted">Unlisted</option><option value="private">Private</option><option value="scheduled">Scheduled (publish later)</option></select></label></div>
-<div class="yt-form" id="yt-schedule-row" hidden><label>Publish on (your local time)<input type="datetime-local" id="yt-publish-at" /></label><p class="helper yt-schedule-note">The video (and its Shorts) stay private until then, and YouTube makes them public at that moment, just like scheduling in YouTube Studio.</p></div>
-<div class="yt-form"><label>Playlist<select id="yt-playlist-choice"></select></label><label id="yt-new-playlist-row" hidden>New playlist name<input id="yt-new-playlist" maxlength="150" /></label></div>
-<label class="check" id="yt-captions-row"><input type="checkbox" id="yt-captions" checked /><span>Add the English subtitles (word-timed; YouTube indexes them for search)</span></label>
-<label class="check" id="yt-shorts-row"><input type="checkbox" id="yt-shorts" checked /><span>Upload the <span id="yt-shorts-count"></span> Shorts too, each linking to the full video</span></label>
-<div class="result-actions"><button id="yt-upload" type="button" class="primary">Upload to YouTube</button><span id="yt-progress" class="helper" role="status" aria-live="polite"></span></div></div>
+<div class="yt-layout"><div class="yt-fields">
+<label for="yt-title">Title <span id="yt-title-count" class="yt-count"></span></label><input id="yt-title" list="yt-title-options" maxlength="100" autocomplete="off" /><datalist id="yt-title-options"></datalist>
+<p class="helper yt-tip">Pick one of Claude's titles from the list, or write your own. Keep the main keyword in the first 40 characters.</p>
+<label for="yt-description">Description <span id="yt-description-count" class="yt-count"></span></label><textarea id="yt-description" rows="7" maxlength="5000"></textarea>
+<div class="yt-form"><label>Visibility<select id="yt-privacy"><option value="public">Public</option><option value="unlisted">Unlisted</option><option value="private">Private</option><option value="scheduled">Scheduled (publish later)</option></select></label><label>Playlist<select id="yt-playlist-choice"></select></label></div>
+<p id="yt-public-note" class="helper yt-note" hidden>Until Google approves your API project (the free YouTube API audit), YouTube keeps API uploads private. Make them public in YouTube Studio, or request the audit.</p>
+<div class="yt-form" id="yt-schedule-row" hidden><label><span class="yt-tz-label">Publish on <span id="yt-tz" class="yt-count"></span></span><input type="datetime-local" id="yt-publish-at" /></label><p class="helper yt-schedule-note">The video and its Shorts stay private until then, and YouTube makes them public at that moment, like scheduling in YouTube Studio.</p></div>
+<label id="yt-new-playlist-row" hidden>New playlist name<input id="yt-new-playlist" maxlength="150" /></label>
+<label class="check"><input type="checkbox" id="yt-notify" checked /><span>Notify subscribers (turn off for test uploads and re-uploads)</span></label>
+</div>
+<aside class="yt-summary" aria-label="Upload summary"><h4>Upload summary</h4><img id="yt-summary-thumb" alt="Thumbnail to upload" /><ul id="yt-summary-list"></ul>
+<label class="check" id="yt-captions-row"><input type="checkbox" id="yt-captions" checked /><span>English subtitles (word-timed; indexed for search)</span></label>
+<div id="yt-shorts-row"><p class="yt-summary-sub">Shorts (each links to the full video)</p><div id="yt-short-picks"></div></div>
+</aside></div>
+<div class="result-actions yt-actions"><button id="yt-upload" type="button" class="primary">Upload to YouTube</button></div>
+<div id="yt-progress-wrap" class="yt-progress-wrap" hidden><div class="yt-progress-bar"><div id="yt-progress-fill"></div></div></div>
+<p id="yt-progress" class="helper" role="status" aria-live="polite"></p></div>
 <div id="yt-done" hidden><div class="yt-done-head"><h4>On YouTube</h4><button id="yt-refresh" type="button" class="text-button">Refresh status</button></div><ul id="yt-links" class="yt-links"></ul><ul id="yt-notes" class="helper"></ul>
 <form id="yt-edit" class="yt-edit" hidden><h4 id="yt-edit-heading">Edit video</h4>
 <label>Title<input id="yt-edit-title" maxlength="100" required /></label>
@@ -463,5 +482,6 @@ Make the explanation concrete and concise. Avoid hype.</textarea
       <div id="trash-list"></div>
       <button id="close-trash" class="secondary">Close</button>
     </dialog>
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
   </body>
 </html>

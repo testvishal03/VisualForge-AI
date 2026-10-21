@@ -400,6 +400,7 @@ function scheduleToggle(select,row,input){
   select.onchange();
 }
 scheduleToggle($('yt-privacy'),$('yt-schedule-row'),$('yt-publish-at'));
+{const toggle=$('yt-privacy').onchange;$('yt-privacy').onchange=()=>{toggle();$('yt-public-note').hidden=$('yt-privacy').value!=='public';};$('yt-privacy').onchange();}
 scheduleToggle($('yt-edit-privacy'),$('yt-edit-schedule-row'),$('yt-edit-publish-at'));
 const visibility=(select,input)=>select.value==='scheduled'?{privacy:'private',publish_at:toUtc(input.value)}:{privacy:select.value,publish_at:null};
 
@@ -430,6 +431,7 @@ async function loadYouTube(project){
   $('yt-upload').disabled=running;
   $('yt-upload').textContent=yt.uploaded?.video_id?'Upload again (as a new video)':'Upload to YouTube';
   $('yt-progress').textContent=running?`${mine?'':'Another video: '}${yt.upload.step} ${yt.upload.percent}%`:mine&&yt.upload.status==='failed'?`Upload failed: ${yt.upload.error}`:'';
+  $('yt-progress-wrap').hidden=!(running&&mine);$('yt-progress-fill').style.width=`${running?yt.upload.percent||0:0}%`;
   clearTimeout(youtubeTimer);
   if(running)youtubeTimer=setTimeout(()=>loadYouTube(youtubeProject).catch(e=>message(e.message)),3000);
 }
@@ -496,7 +498,8 @@ function renderUploaded(done){
         if(prompt(`Delete "${item.title}" from YouTube? This cannot be undone. Type DELETE to confirm.`)!=='DELETE')return;
         const r=await api(`/api/projects/${youtubeProject.id}/youtube/${item.video_id}/delete`,{});renderUploaded(r.uploaded);
       });
-      li.append(edit,del);
+      const studio=element('a','YouTube Studio','text-button');studio.href=`https://studio.youtube.com/video/${item.video_id}/edit`;studio.target='_blank';studio.rel='noopener';
+      li.append(edit,studio,del);
     }
     const opened=li.querySelector('.yt-comments');if(opened)li.append(opened);  // comments open below the row's buttons
     links.append(li);
@@ -524,15 +527,36 @@ $('yt-refresh').onclick=()=>guarded(async()=>{
   const any=id?.video_id||id?.shorts?.[0]?.video_id;if(!any)return;
   const r=await api(`/api/projects/${youtubeProject.id}/youtube/${any}/refresh`,{});renderUploaded(r.uploaded);
 });
+/** Live character counts: YouTube allows 100 for titles and 5000 for descriptions. */
+function youtubeCounts(){
+  const t=$('yt-title').value.length,d=$('yt-description').value.length;
+  $('yt-title-count').textContent=`${t}/100${t>60?' · may be cut off in search':''}`;$('yt-title-count').classList.toggle('warn',t>60);
+  $('yt-description-count').textContent=`${d}/5000`;
+}
+$('yt-title').oninput=youtubeCounts;$('yt-description').oninput=youtubeCounts;
+$('yt-tz').textContent=`(${Intl.DateTimeFormat().resolvedOptions().timeZone||'your local time'})`;
 function renderYouTube(project,kit){
   $('publish-youtube').hidden=false;
   const titles=(kit.titles||[]).map(t=>t.text);if(!titles.length)titles.push(state.doc?.title||project.topic);
-  const select=$('yt-title');
-  if([...select.options].map(o=>o.value).join('|')!==titles.join('|'))select.replaceChildren(...titles.map(t=>{const o=element('option',t);o.value=t;return o;}));
+  const fresh=youtubeProject?.id!==project.id;
+  $('yt-title-options').replaceChildren(...titles.map(t=>{const o=element('option');o.value=t;return o;}));
+  // A project's first view fills the editable fields; later refreshes keep what the creator typed.
+  if(fresh||!$('yt-title').value)$('yt-title').value=titles[0];
+  if(fresh||!$('yt-description').value)$('yt-description').value=kit.description||'';
+  youtubeCounts();
+  // What will be uploaded: thumbnail, which video, subtitles and each Short (chosen one by one).
+  if($('yt-summary-thumb').getAttribute('src')!==kit.thumbnail_url)$('yt-summary-thumb').src=kit.thumbnail_url;
+  const facts=[[kit.outdated?'Video: your last finished render (made before the latest updates)':`Video: ${project.video_url?'1080p final render':'720p draft render'}`,kit.outdated?'warn':''],
+    ['Thumbnail: the cover shown above',''],[`Tags: ${(kit.tags||[]).length}${kit.tags_chars?` (${kit.tags_chars}/500 characters)`:''}`,''],
+    ['Category: Education · Not made for kids · English','']];
+  $('yt-summary-list').replaceChildren(...facts.map(([text,cls])=>element('li',text,cls)));
   $('yt-captions-row').hidden=!kit.captions_url;
-  const shorts=(kit.shorts||[]).filter(s=>s.url).length;
-  $('yt-shorts-row').hidden=!shorts;$('yt-shorts-count').textContent=String(shorts);
-  if(youtubeProject?.id!==project.id){
+  const shorts=(kit.shorts||[]).map((s,i)=>({...s,number:i+1})).filter(s=>s.url);
+  $('yt-shorts-row').hidden=!shorts.length;
+  if(fresh||$('yt-short-picks').children.length!==shorts.length)$('yt-short-picks').replaceChildren(...shorts.map(s=>{
+    const label=element('label',undefined,'check');const box=element('input');box.type='checkbox';box.checked=true;box.value=String(s.number);box.className='yt-short-pick';
+    label.append(box,element('span',`Short ${s.number}: ${s.hook}`));return label;}));
+  if(fresh){
     // Loaded directly, not through guarded(): opening a project is itself guarded, which would skip this silently.
     youtubeProject=project;$('yt-playlist-choice').replaceChildren();loadYouTube(project).catch(e=>message(e.message));
   }
@@ -550,11 +574,16 @@ $('yt-disconnect').onclick=()=>guarded(async()=>{if(!confirm('Disconnect this Yo
 $('yt-upload').onclick=()=>guarded(async()=>{
   const p=youtubeProject,choice=$('yt-playlist-choice').value,v=visibility($('yt-privacy'),$('yt-publish-at'));
   if($('yt-privacy').value==='scheduled'&&!v.publish_at)throw new Error('Choose the date and time to publish.');
+  const title=$('yt-title').value.trim(),description=$('yt-description').value.trim();
+  if(!title)throw new Error('Write a title for the video.');
+  if(!description)throw new Error('The description is empty.');
+  const picks=[...document.querySelectorAll('.yt-short-pick')].filter(b=>b.checked).map(b=>Number(b.value));
   const shown=v.publish_at?`scheduled for ${whenText(v.publish_at)}`:v.privacy;
-  if(!confirm(`Upload "${$('yt-title').value}" to YouTube (${shown})${!$('yt-shorts-row').hidden&&$('yt-shorts').checked?' with its Shorts':''}?`))return;
-  await api(`/api/projects/${p.id}/youtube`,{title:$('yt-title').value,...v,
+  const extras=[picks.length?`${picks.length} Short${picks.length>1?'s':''}`:'',!$('yt-captions-row').hidden&&$('yt-captions').checked?'subtitles':''].filter(Boolean).join(' and ');
+  if(!confirm(`Upload "${title}" to YouTube (${shown})${extras?` with ${extras}`:''}${$('yt-notify').checked?'':', without notifying subscribers'}?`))return;
+  await api(`/api/projects/${p.id}/youtube`,{title,description,...v,notify:$('yt-notify').checked,
     ...(choice==='new'?{new_playlist:$('yt-new-playlist').value}:choice?{playlist_id:choice}:{}),
-    captions:!$('yt-captions-row').hidden&&$('yt-captions').checked,shorts:!$('yt-shorts-row').hidden&&$('yt-shorts').checked});
+    captions:!$('yt-captions-row').hidden&&$('yt-captions').checked,shorts:$('yt-shorts-row').hidden?false:picks});
   youtubePlaylists=null;  // the new video may have created a playlist
   await loadYouTube(p);
 });

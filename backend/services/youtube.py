@@ -220,10 +220,11 @@ class YouTube:
             raise YouTubeError('This Google account has no YouTube channel yet. Create one on youtube.com first.')
         return {'id': items[0]['id'], 'title': items[0]['snippet']['title']}
 
-    def upload(self, path: Path, snippet, privacy, progress=lambda share: None, publish_at=None):
-        """Resumable upload in chunks; returns the created video resource. A scheduled video is private until publish_at."""
+    def upload(self, path: Path, snippet, privacy, progress=lambda share: None, publish_at=None, notify=True):
+        """Resumable upload in chunks; returns the created video resource. A scheduled video is private until publish_at.
+        notify=False uploads without telling subscribers (for re-uploads and tests)."""
         size = path.stat().st_size
-        _, headers, _ = self.call('POST', f'{UPLOAD}/videos?uploadType=resumable&part=snippet,status',
+        _, headers, _ = self.call('POST', f'{UPLOAD}/videos?uploadType=resumable&part=snippet,status' + ('' if notify else '&notifySubscribers=false'),
                                   {'snippet': snippet, 'status': video_status(privacy, publish_at)},
                                   headers={'X-Upload-Content-Type': 'video/mp4', 'X-Upload-Content-Length': str(size)})
         session = headers.get('Location')
@@ -404,7 +405,7 @@ class Uploads:
             share = 70 if shorts else 90
             self.step('Uploading the video', 0)
             video = self.youtube.upload(plan['video'], snippet(plan['title'], plan['description'], plan['tags']), plan['privacy'],
-                                        lambda done: self.step('Uploading the video', done * share), plan.get('publish_at'))
+                                        lambda done: self.step('Uploading the video', done * share), plan.get('publish_at'), plan.get('notify', True))
             record.update(video_id=video['id'], url=f"https://youtu.be/{video['id']}", title=plan['title'],
                           privacy=(video.get('status') or {}).get('privacyStatus', plan['privacy']))
             expected = 'private' if plan.get('publish_at') else plan['privacy']
@@ -437,7 +438,7 @@ class Uploads:
                 description = f"{short['hook']}\n\nFull video: {record['url']}\n\n#Shorts"
                 made = self.youtube.upload(short['file'], snippet(short['title'], description, plan['tags']), plan['privacy'],
                                            lambda done: self.step(f'Uploading Short {number} of {len(shorts)}', base + done * (90 - share) / len(shorts)),
-                                           plan.get('publish_at'))
+                                           plan.get('publish_at'), plan.get('notify', True))
                 record['shorts'].append({'video_id': made['id'], 'url': f"https://youtube.com/shorts/{made['id']}", 'title': short['title'],
                                          'privacy': (made.get('status') or {}).get('privacyStatus', plan['privacy']),
                                          **({'publish_at': plan['publish_at']} if plan.get('publish_at') else {})})
@@ -469,7 +470,11 @@ def episode_plan(jobs, project, body):
     privacy = body.get('privacy', 'public')
     if privacy not in PRIVACY:
         raise ValueError('Privacy must be public, unlisted or private.')
-    plan = {'video': video, 'title': title.strip(), 'description': kit['description'], 'tags': kit.get('tags') or seo.get('tags') or [],
+    description = body.get('description', kit['description'])
+    if not isinstance(description, str) or not description.strip() or len(description) > 5000:
+        raise ValueError('The description must be 1 to 5000 characters.')
+    plan = {'video': video, 'title': title.strip(), 'description': description.strip(), 'tags': kit.get('tags') or seo.get('tags') or [],
+            'notify': body.get('notify', True) is not False,
             'privacy': privacy, 'thumbnail': folder/project['publish']['thumbnail']['file']}
     publish_at = schedule(body.get('publish_at'))
     if publish_at:
@@ -490,10 +495,16 @@ def episode_plan(jobs, project, body):
         workspace = getattr(jobs.workspaces, 'for_project', lambda _: None)(project['id'])
         if workspace and workspace.get('kind') == 'series':
             plan['playlist'] = workspace['name']
-    if body.get('shorts', True):
+    # shorts: true (all), false (none) or the list of Short numbers to upload.
+    chosen = body.get('shorts', True)
+    if chosen is not False:
+        if chosen is not True and (not isinstance(chosen, list) or any(type(n) is not int for n in chosen)):
+            raise ValueError('Choose which Shorts to upload.')
         specs, ready = seo.get('shorts') or [], {s['url'].split('?')[0] for s in kit.get('shorts') or [] if s.get('url')}
         plan['shorts'] = []
         for number, short in enumerate(project['publish'].get('shorts') or [], 1):
+            if chosen is not True and number not in chosen:
+                continue
             if short.get('file') and f"/media/{project['id']}/short/{number}" in ready:
                 spec = specs[number - 1] if number <= len(specs) else {}
                 plan['shorts'].append({'file': folder/short['file'], 'hook': short['hook'],

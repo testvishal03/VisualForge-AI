@@ -48,32 +48,159 @@ const KIND_COLORS = {
   quote: "#e879f9",
   analogy: "#f87171",
 };
+let storyboardViewMode = localStorage.getItem('vf-storyboard-view') || 'grid';
+let storyboardSearchQuery = '';
+let storyboardKindFilter = '';
+let storyboardAudioFilter = '';
+let draggedSceneUid = null;
+
+function filterStoryboardCards() {
+  const grid = document.querySelector('.storyboard-grid');
+  if (!grid) return;
+  const cards = grid.querySelectorAll('.storyboard-card');
+  const q = storyboardSearchQuery.trim().toLowerCase();
+  let visibleCount = 0;
+
+  cards.forEach(card => {
+    const text = card.dataset.searchContent || '';
+    const kind = card.dataset.kind || '';
+    const hasAudio = card.dataset.hasAudio === 'true';
+
+    const matchText = !q || text.includes(q);
+    const matchKind = !storyboardKindFilter || kind === storyboardKindFilter;
+    const matchAudio = !storyboardAudioFilter || (storyboardAudioFilter === 'cached' ? hasAudio : !hasAudio);
+
+    const show = matchText && matchKind && matchAudio;
+    card.classList.toggle('card-hidden', !show);
+    if (show) visibleCount++;
+  });
+
+  const statsPill = $('storyboard-stats-pill');
+  if (statsPill) {
+    const total = cards.length;
+    statsPill.textContent = q || storyboardKindFilter || storyboardAudioFilter
+      ? `Showing ${visibleCount} of ${total} scenes`
+      : `${total} scenes total`;
+  }
+}
+
+function moveSceneInDoc(fromIndex, toIndex, chapterId) {
+  if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+  if (chapterId) {
+    const doc = state.longDraft?.documents?.[chapterId];
+    if (!doc || !doc.scenes) return;
+    const item = doc.scenes.splice(fromIndex, 1)[0];
+    doc.scenes.splice(toIndex, 0, item);
+    dirtyLong(chapterId);
+    if (typeof renderLongWorkspace === 'function') renderLongWorkspace();
+  } else {
+    if (!state.doc || !state.doc.scenes) return;
+    const item = state.doc.scenes.splice(fromIndex, 1)[0];
+    state.doc.scenes.splice(toIndex, 0, item);
+    dirty();
+    renderStoryboardReview();
+  }
+  if (typeof showToast === 'function') {
+    showToast(`Moved Scene ${fromIndex + 1} to position ${toIndex + 1}`, "success", 2000);
+  }
+}
+
 function storyboardCard(s, index, chapter, clip) {
   const card = element("article", undefined, "storyboard-card");
+  card.setAttribute("draggable", "true");
+  card.dataset.sceneIndex = index;
+  card.dataset.uid = s.uid;
+  card.dataset.kind = s.visual.kind;
+  const hasAudio = !!(s.audio || s.duration);
+  card.dataset.hasAudio = String(hasAudio);
+  
+  // Search content cache for fast instant filtering
+  const searchContent = [
+    `scene ${index + 1}`,
+    s.headline || '',
+    s.body || '',
+    s.narration || '',
+    s.visual?.kind || '',
+    s.visual?.icon || '',
+    ...(s.visual?.items || [])
+  ].join(' ').toLowerCase();
+  card.dataset.searchContent = searchContent;
 
   const kind = s.visual.kind;
   const color = KIND_COLORS[kind] || "#94a3b8";
 
-  const header = element("div", `SCENE ${index + 1}`, "eyebrow");
-  header.style.display = "flex";
-  header.style.justifyContent = "space-between";
-  header.style.alignItems = "center";
+  // Drag-and-drop event handlers
+  card.ondragstart = (e) => {
+    draggedSceneUid = s.uid;
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", s.uid);
+    card.classList.add("is-dragging");
+  };
+  card.ondragend = () => {
+    draggedSceneUid = null;
+    card.classList.remove("is-dragging");
+    document.querySelectorAll(".storyboard-card").forEach(c => c.classList.remove("drag-over-top", "drag-over-bottom"));
+  };
+  card.ondragover = (e) => {
+    e.preventDefault();
+    if (!draggedSceneUid || draggedSceneUid === s.uid) return;
+    const rect = card.getBoundingClientRect();
+    const midY = rect.top + rect.height / 2;
+    if (e.clientY < midY) {
+      card.classList.add("drag-over-top");
+      card.classList.remove("drag-over-bottom");
+    } else {
+      card.classList.add("drag-over-bottom");
+      card.classList.remove("drag-over-top");
+    }
+  };
+  card.ondragleave = () => {
+    card.classList.remove("drag-over-top", "drag-over-bottom");
+  };
+  card.ondrop = (e) => {
+    e.preventDefault();
+    card.classList.remove("drag-over-top", "drag-over-bottom");
+    if (!draggedSceneUid || draggedSceneUid === s.uid) return;
+    const scenes = chapter ? state.longDraft?.documents?.[chapter]?.scenes : state.doc?.scenes;
+    if (!scenes) return;
+    const fromIndex = scenes.findIndex(item => item.uid === draggedSceneUid);
+    const toIndex = index;
+    moveSceneInDoc(fromIndex, toIndex, chapter);
+  };
 
-  const badge = element("span", kind.replaceAll("_", " "));
-  badge.style.backgroundColor = color + "33";
-  badge.style.border = `1px solid ${color}`;
+  // Header with Drag Handle, Scene Number, Duration Badge, Kind Badge
+  const header = element("div", undefined, "card-header");
+
+  const leftMeta = element("div", undefined, "card-meta-left");
+  const dragHandle = element("span", "⋮⋮", "card-drag-handle");
+  dragHandle.setAttribute("title", "Drag to reorder scene");
+  const sceneNum = element("span", `SCENE ${index + 1}`, "scene-number-pill");
+  leftMeta.append(dragHandle, sceneNum);
+
+  const rightMeta = element("div", undefined, "card-meta-right");
+  const wordCount = s.narration ? s.narration.trim().split(/\s+/).filter(w => w.length > 0).length : 0;
+  const durationSec = s.duration ? `${s.duration}s` : `~${(wordCount / 2.5).toFixed(1)}s`;
+  const paceClass = wordCount > 50 ? "pace-alert" : wordCount > 40 ? "pace-warn" : "pace-good";
+  const durationBadge = element("span", `⏱ ${durationSec}`, `duration-pill ${paceClass}`);
+  durationBadge.title = `${wordCount} words (${wordCount > 45 ? "Long narration - consider trimming" : "Optimal narration length"})`;
+
+  const badge = element("span", kind.replaceAll("_", " "), "kind-badge");
+  badge.style.backgroundColor = color + "25";
+  badge.style.borderColor = color + "88";
   badge.style.color = color;
-  badge.style.fontSize = "11px";
-  badge.style.padding = "2px 8px";
-  badge.style.borderRadius = "10px";
-  badge.style.textTransform = "uppercase";
-  badge.style.letterSpacing = "0.5px";
 
-  header.append(badge);
-  card.append(header, element("h3", s.headline));
+  rightMeta.append(durationBadge, badge);
+  header.append(leftMeta, rightMeta);
+  card.append(header);
+
+  // Headline
+  const h3 = element("h3", s.headline, "card-headline");
+  card.append(h3);
+
+  // Teaching plan
   const teaching = !chapter && !state.dirty && state.project.teaching_plan?.find(plan=>plan.uid===s.uid);
   if (teaching) {
-    const details=element('details');
+    const details=element('details', undefined, 'card-teaching-details');
     details.append(element('summary',`Teaching plan: ${teaching.component.replaceAll('_',' ')}`));
     details.append(element('p',teaching.question),element('p',teaching.objective));
     const steps=element('ol');
@@ -81,69 +208,54 @@ function storyboardCard(s, index, chapter, clip) {
     details.append(steps,element('p',`Takeaway: ${teaching.takeaway}`),element('p',teaching.evidence==='illustrative'?'Uses explicitly labeled toy vectors; these are not model embeddings.':'Visual steps are linked to your narration.','helper'));
     card.append(details);
   }
+
+  // Visual Sketch Preview Box
   const sketch = element("div", undefined, "storyboard-sketch");
-  for (const label of s.visual.worked ? [s.visual.worked.input, ...s.visual.worked.steps.map(step=>`${step.action} / sentence ${step.sentence+1}`)] : s.visual.items.length ? s.visual.items : [s.body])
-    sketch.append(element("span", label));
-  card.append(
-    sketch,
-    element(
-      "p",
-      "Composition sketch · use Play scene to check rendered motion.",
-      "helper",
-    ),
-  );
+  const sketchTag = element("div", undefined, "sketch-layout-tag");
+  const dot = element("span", undefined, "sketch-dot");
+  dot.style.background = color;
+  sketchTag.append(dot, document.createTextNode(` ${kind.toUpperCase()}${s.visual?.icon ? ` · ${s.visual.icon}` : ''}`));
+  sketch.append(sketchTag);
 
-  const label = element("label");
-  label.style.display = "flex";
-  label.style.justifyContent = "space-between";
+  const sketchItems = element("div", undefined, "sketch-items");
+  for (const label of s.visual.worked ? [s.visual.worked.input, ...s.visual.worked.steps.map(step=>`${step.action} / sentence ${step.sentence+1}`)] : s.visual.items.length ? s.visual.items : [s.body]) {
+    const chip = element("span", label, "sketch-chip");
+    sketchItems.append(chip);
+  }
+  sketch.append(sketchItems);
+  card.append(sketch);
 
-  const titleSpan = element("span", "Narration");
-  const wordCount = s.narration
-    ? s.narration
-        .trim()
-        .split(/\s+/)
-        .filter((w) => w.length > 0).length
-    : 0;
-  const durationText = s.duration
-    ? `${s.duration}s measured`
-    : `~${(wordCount / 2.5).toFixed(1)}s`;
-  const metaSpan = element("span", `📝 ${wordCount} words · ${durationText}`);
-  metaSpan.style.color = "gray";
-  metaSpan.style.fontSize = "12px";
-  metaSpan.style.fontWeight = "normal";
+  // Narration Box
+  const label = element("div", undefined, "narration-label-bar");
+  const titleSpan = element("span", "Spoken Narration", "narration-title");
+  const wordPill = element("span", `${wordCount} words`, `word-pill ${paceClass}`);
+  label.append(titleSpan, wordPill);
 
-  label.append(titleSpan, metaSpan);
-
-  const narration = element("textarea");
+  const narration = element("textarea", undefined, "card-narration-textarea");
   narration.rows = 4;
   narration.maxLength = 600;
   narration.value = s.narration;
   narration.setAttribute("aria-label", `Scene ${index + 1} narration`);
   narration.oninput = () => {
     s.narration = narration.value;
-    const newWordCount = s.narration
-      ? s.narration
-          .trim()
-          .split(/\s+/)
-          .filter((w) => w.length > 0).length
-      : 0;
-    const newDurationText = s.duration
-      ? `${s.duration}s measured`
-      : `~${(newWordCount / 2.5).toFixed(1)}s`;
-    metaSpan.textContent = `📝 ${newWordCount} words · ${newDurationText}`;
+    const nw = s.narration ? s.narration.trim().split(/\s+/).filter(w => w.length > 0).length : 0;
+    const nd = s.duration ? `${s.duration}s` : `~${(nw / 2.5).toFixed(1)}s`;
+    const npClass = nw > 50 ? "pace-alert" : nw > 40 ? "pace-warn" : "pace-good";
+    wordPill.textContent = `${nw} words`;
+    wordPill.className = `word-pill ${npClass}`;
+    durationBadge.textContent = `⏱ ${nd}`;
+    durationBadge.className = `duration-pill ${npClass}`;
     boardChange(card);
   };
 
-  const copyBtn = element("button", "Copy", "secondary");
-  copyBtn.style.background = "transparent";
-  copyBtn.style.fontSize = "12px";
-  copyBtn.style.padding = "3px 10px";
-  copyBtn.style.marginTop = "4px";
+  const copyBtn = element("button", "📋 Copy script", "copy-script-btn");
+  copyBtn.type = "button";
   copyBtn.onclick = async () => {
     try {
       await navigator.clipboard.writeText(s.narration);
-      copyBtn.textContent = "Copied!";
-      setTimeout(() => (copyBtn.textContent = "Copy"), 2000);
+      copyBtn.textContent = "✓ Copied!";
+      if (typeof showToast === 'function') showToast(`Scene ${index + 1} narration copied`, "info", 1800);
+      setTimeout(() => (copyBtn.textContent = "📋 Copy script"), 2000);
     } catch (err) {}
   };
 
@@ -301,16 +413,29 @@ function renderStoryboardReview() {
   box.replaceChildren();
   box.hidden = !state.doc;
   if (!state.doc) return;
-  box.append(
-    element("h2", "Review the story before rendering"),
-    element(
-      "p",
-      "Read the narration, choose the motion, and preview individual scenes. Only the selected scene is regenerated.",
-      "helper",
-    ),
+
+  const totalScenes = state.doc.scenes.length;
+  let totalWords = 0;
+  let measuredTotal = 0;
+  state.doc.scenes.forEach(sc => {
+    const wc = sc.narration ? sc.narration.trim().split(/\s+/).filter(w => w.length > 0).length : 0;
+    totalWords += wc;
+    measuredTotal += sc.duration || (wc / 2.5);
+  });
+  const totalMin = (measuredTotal / 60).toFixed(1);
+
+  // Section Header
+  const headerWrap = element("div", undefined, "storyboard-review-header");
+  const headingText = element("div");
+  headingText.append(
+    element("h2", "Review Storyboard & Visual Composition"),
+    element("p", "Drag cards to reorder scenes. Adjust animations and layouts, or preview voice narration before rendering.", "helper")
   );
-  const approval = element("div", undefined, "storyboard-actions");
-  const approve = element("button", "🎬 Approve & Render Video Now", "primary");
+  headerWrap.append(headingText);
+
+  // Approval Bar
+  const approval = element("div", undefined, "storyboard-actions storyboard-primary-approval");
+  const approve = element("button", "🎬 Approve & Render Video Now", "primary approve-btn-large");
   approve.id = "approve-storyboard";
   approve.onclick = () =>
     guarded(async () => {
@@ -329,25 +454,160 @@ function renderStoryboardReview() {
       window.scrollTo({ top: 0, behavior: "smooth" });
       await poll();
     });
-  approval.append(
-    approve,
-    element(
-      "span",
-      state.project.storyboard_approved && !state.dirty
-        ? "Approved for export"
-        : "Approve storyboard and immediately generate video",
-      "helper",
-    ),
-  );
-  box.append(approval);
-  approval.lastChild.id = "storyboard-approval-note";
+
+  const approvalNote = element("span", state.project.storyboard_approved && !state.dirty
+    ? "✓ Approved for export"
+    : "Approve storyboard and immediately generate video", "helper");
+  approvalNote.id = "storyboard-approval-note";
+  approval.append(approve, approvalNote);
+  headerWrap.append(approval);
+  box.append(headerWrap);
+
   appendStylePreview(box, state.project);
   appendVisualWarnings(box, state.project.quality);
-  const grid = element("div", undefined, "storyboard-grid");
+
+  // Modern Storyboard Toolbar (Search, Filter, View Mode, Quick Jump)
+  const toolbar = element("div", undefined, "storyboard-toolbar");
+
+  const leftTools = element("div", undefined, "toolbar-left");
+  const searchWrap = element("div", undefined, "toolbar-search-wrap");
+  const searchInput = element("input", undefined, "toolbar-search-input");
+  searchInput.id = "storyboard-search";
+  searchInput.type = "search";
+  searchInput.placeholder = "🔍 Search scenes, topics, words...";
+  searchInput.value = storyboardSearchQuery;
+  searchInput.oninput = () => {
+    storyboardSearchQuery = searchInput.value;
+    filterStoryboardCards();
+  };
+  searchWrap.append(searchInput);
+
+  const kindFilter = element("select", undefined, "toolbar-select");
+  kindFilter.id = "storyboard-kind-filter";
+  kindFilter.append(element("option", "All Visual Layouts"));
+  kindFilter.options[0].value = "";
+  for (const [k, title] of [
+    ["process", "Processes"],
+    ["comparison", "Comparisons"],
+    ["explanation", "Showcase Cards"],
+    ["components", "Components"],
+    ["cycle", "Cycles"],
+    ["relationship", "Relationships"],
+    ["neural_net", "Neural Networks"],
+    ["code", "Code Blocks"],
+    ["stat_card", "Stat Cards"],
+    ["timeline", "Timelines"],
+    ["takeaway", "Takeaways"],
+    ["quote", "Quotes"]
+  ]) {
+    const opt = element("option", title);
+    opt.value = k;
+    kindFilter.append(opt);
+  }
+  kindFilter.value = storyboardKindFilter;
+  kindFilter.onchange = () => {
+    storyboardKindFilter = kindFilter.value;
+    filterStoryboardCards();
+  };
+
+  const audioFilter = element("select", undefined, "toolbar-select");
+  audioFilter.id = "storyboard-audio-filter";
+  const optAll = element("option", "All Audio Status"); optAll.value = "";
+  const optCached = element("option", "✓ Audio Generated"); optCached.value = "cached";
+  const optMissing = element("option", "⏱ Audio Pending"); optMissing.value = "missing";
+  audioFilter.append(optAll, optCached, optMissing);
+  audioFilter.value = storyboardAudioFilter;
+  audioFilter.onchange = () => {
+    storyboardAudioFilter = audioFilter.value;
+    filterStoryboardCards();
+  };
+
+  leftTools.append(searchWrap, kindFilter, audioFilter);
+
+  const rightTools = element("div", undefined, "toolbar-right");
+  const viewToggle = element("div", undefined, "view-toggle-group");
+  const btnGrid = element("button", "⊞ Grid", `view-toggle-btn ${storyboardViewMode === 'grid' ? 'active' : ''}`);
+  const btnCompact = element("button", "☰ Compact", `view-toggle-btn ${storyboardViewMode === 'compact' ? 'active' : ''}`);
+  btnGrid.type = "button";
+  btnCompact.type = "button";
+  btnGrid.onclick = () => {
+    storyboardViewMode = 'grid';
+    localStorage.setItem('vf-storyboard-view', 'grid');
+    btnGrid.classList.add('active');
+    btnCompact.classList.remove('active');
+    grid.classList.remove('compact-view');
+  };
+  btnCompact.onclick = () => {
+    storyboardViewMode = 'compact';
+    localStorage.setItem('vf-storyboard-view', 'compact');
+    btnCompact.classList.add('active');
+    btnGrid.classList.remove('active');
+    grid.classList.add('compact-view');
+  };
+  viewToggle.append(btnGrid, btnCompact);
+
+  const statsPill = element("span", `${totalScenes} scenes · ~${totalMin} min`, "storyboard-stats-pill");
+  statsPill.id = "storyboard-stats-pill";
+
+  const jumpSelect = element("select", undefined, "toolbar-select jump-select");
+  jumpSelect.id = "storyboard-jump-select";
+  const jumpDefault = element("option", "Jump to scene...");
+  jumpDefault.value = "";
+  jumpSelect.append(jumpDefault);
+  state.doc.scenes.forEach((sc, i) => {
+    const opt = element("option", `Scene ${i + 1}: ${(sc.headline || '').slice(0, 32)}...`);
+    opt.value = sc.uid;
+    jumpSelect.append(opt);
+  });
+  jumpSelect.onchange = () => {
+    if (!jumpSelect.value) return;
+    const targetCard = grid.querySelector(`[data-uid="${jumpSelect.value}"]`);
+    if (targetCard) {
+      targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      targetCard.classList.add('scene-card-highlight');
+      setTimeout(() => targetCard.classList.remove('scene-card-highlight'), 1600);
+    }
+    jumpSelect.value = "";
+  };
+
+  rightTools.append(viewToggle, statsPill, jumpSelect);
+  toolbar.append(leftTools, rightTools);
+  box.append(toolbar);
+
+  // Storyboard Grid
+  const grid = element("div", undefined, `storyboard-grid ${storyboardViewMode === 'compact' ? 'compact-view' : ''}`);
   state.doc.scenes.forEach((s, i) =>
-    grid.append(storyboardCard(s, i, null, state.project.motion_urls?.[s.uid])),
+    grid.append(storyboardCard(s, i, null, state.project.motion_urls?.[s.uid]))
   );
   box.append(grid);
+
+  // Floating Action Dock at bottom of viewport
+  // The dock lives inside the storyboard section, so it disappears whenever the storyboard is hidden
+  // (another project, a new video, the simple view) instead of staying on every page.
+  $("storyboard-floating-dock")?.remove();
+  const floatingBar = element("div", undefined, "storyboard-floating-dock");
+  floatingBar.id = "storyboard-floating-dock";
+  box.append(floatingBar);
+
+  const dockInfo = element("div", undefined, "floating-dock-info");
+  dockInfo.append(element("strong", state.doc.title || state.project.topic), element("span", `${totalScenes} scenes · ~${totalMin}m`),
+    element("span", state.dirty ? '● Unsaved edits' : '✓ Saved', `dock-status-dot ${state.dirty ? 'is-dirty' : 'is-saved'}`));
+
+  const dockActions = element("div", undefined, "floating-dock-actions");
+  const dockSave = element("button", "Save", "secondary");
+  dockSave.type = "button";
+  dockSave.disabled = !state.dirty;
+  dockSave.onclick = () => $("save").click();
+
+  const dockApprove = element("button", "🎬 Approve & Render Now", "primary");
+  dockApprove.type = "button";
+  dockApprove.onclick = () => approve.click();
+
+  dockActions.append(dockSave, dockApprove);
+  floatingBar.append(dockInfo, dockActions);
+  floatingBar.hidden = false;
+
+  filterStoryboardCards();
 }
 function renderChapterStoryboard(box, p) {
   box.append(
