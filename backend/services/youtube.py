@@ -153,9 +153,19 @@ class YouTube:
         if token['expires'] > time.time():
             return token['access_token']
         client = self.client()
-        _, _, fresh = http('POST', TOKEN_URL, opener=self.opener, headers={'Content-Type': 'application/x-www-form-urlencoded'}, data=urlencode({
-            'client_id': client['client_id'], 'client_secret': client['client_secret'], 'refresh_token': token['refresh_token'],
-            'grant_type': 'refresh_token'}).encode())
+        try:
+            _, _, fresh = http('POST', TOKEN_URL, opener=self.opener, headers={'Content-Type': 'application/x-www-form-urlencoded'}, data=urlencode({
+                'client_id': client['client_id'], 'client_secret': client['client_secret'], 'refresh_token': token['refresh_token'],
+                'grant_type': 'refresh_token'}).encode())
+        except YouTubeError as exc:
+            if 'invalid_grant' not in str(exc) and 'expired' not in str(exc).lower() and 'revoked' not in str(exc).lower():
+                raise
+            # Google ends sign-ins after 7 days while the OAuth app is in Testing (or when access is removed):
+            # forget the dead token so the studio shows Connect again, and say why.
+            self.token_path.unlink(missing_ok=True)
+            (self.folder/'channel.json').unlink(missing_ok=True)
+            raise ValueError('Your YouTube sign-in has expired (Google ends it after 7 days while your Google Cloud app is in '
+                             'Testing). Click "Connect YouTube channel" to sign in again.') from None
         self.save_token(fresh)
         return fresh['access_token']
 

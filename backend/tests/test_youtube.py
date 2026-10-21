@@ -168,6 +168,17 @@ class YouTubeTests(unittest.TestCase):
             yt.manage(self.youtube, folder, 'someone-else', 'delete')
         self.assertEqual(yt.details(self.youtube, folder, 'vid1')['title'], 'Live vid1')
 
+    def test_expired_sign_in_asks_to_connect_again(self):
+        self.connect()
+        token = self.youtube.token()
+        token['expires'] = time.time() - 1
+        (self.root/'youtube/token.json').write_text(json.dumps(token), encoding='utf-8')
+        self.youtube.opener = lambda request, timeout=None: (_ for _ in ()).throw(HTTPError(request.full_url, 400, 'Bad Request', headers(Content_Type='application/json'),
+            io.BytesIO(json.dumps({'error': 'invalid_grant', 'error_description': 'Token has been expired or revoked.'}).encode())))
+        with self.assertRaisesRegex(ValueError, 'sign in again'):
+            self.youtube.access_token()
+        self.assertFalse(self.youtube.status()['connected'], 'the studio shows Connect again')
+
     def test_expired_access_token_is_refreshed(self):
         self.connect()
         token = self.youtube.token()
