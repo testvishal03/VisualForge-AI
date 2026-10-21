@@ -1550,3 +1550,109 @@ $('playlist-preset').onclick=()=>{
   $('space-title').value=preset.name;$('space-type').value='series';$('space-series-style').value=preset.key;
   $('space-topics').value=preset.topics.join('\n');updateTopicChoices();
 };
+
+// --- Modern UI/UX Additions: Toast, Theme, Shortcuts, Mobile Drawer ---
+function showToast(text, type = "info", duration = 3200) {
+  const container = $("toast-container");
+  if (!container) return;
+  const toast = element("div", undefined, `vf-toast vf-toast-${type}`);
+  const icon = type === "success" ? "✓" : type === "error" ? "✕" : type === "warning" ? "⚠" : "ℹ";
+  // Text, never HTML: toasts show error messages and titles that could contain "<".
+  toast.append(element("span", icon, "toast-icon"), element("span", String(text), "toast-msg"));
+  container.append(toast);
+  requestAnimationFrame(() => toast.classList.add("is-visible"));
+  setTimeout(() => {
+    toast.classList.remove("is-visible");
+    setTimeout(() => toast.remove(), 350);
+  }, duration);
+}
+
+function initTheme() {
+  const btn = $("theme-toggle");
+  const icon = $("theme-icon");
+  const saved = localStorage.getItem("vf-theme");
+  const isDark = saved === "dark";
+  document.body.classList.toggle("theme-dark", isDark);
+  if (icon) icon.textContent = isDark ? "☀️" : "🌙";
+  if (btn) {
+    btn.onclick = () => {
+      const willBeDark = !document.body.classList.contains("theme-dark");
+      document.body.classList.toggle("theme-dark", willBeDark);
+      localStorage.setItem("vf-theme", willBeDark ? "dark" : "light");
+      if (icon) icon.textContent = willBeDark ? "☀️" : "🌙";
+      showToast(willBeDark ? "Dark studio theme active" : "Clean light theme active", "info", 1800);
+    };
+  }
+}
+
+function initMobileSidebar() {
+  const toggleBtn = $("sidebar-toggle");
+  const overlay = $("sidebar-overlay");
+  const sidebar = document.querySelector(".sidebar");
+  if (!toggleBtn || !sidebar) return;
+  const closeSidebar = () => {
+    sidebar.classList.remove("is-open");
+    if (overlay) overlay.hidden = true;
+  };
+  toggleBtn.onclick = () => {
+    const open = sidebar.classList.toggle("is-open");
+    if (overlay) overlay.hidden = !open;
+  };
+  if (overlay) overlay.onclick = closeSidebar;
+  document.addEventListener("click", (e) => {
+    if (e.target.closest(".project-link") && window.innerWidth <= 900) {
+      closeSidebar();
+    }
+  });
+}
+
+function initKeyboardShortcuts() {
+  document.addEventListener("keydown", (e) => {
+    // Ctrl+S / Cmd+S -> Save
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      if ($("save") && !$("save").disabled) {
+        $("save").click();
+        showToast("Saving project changes...", "info", 1800);
+      } else if (state.dirty) {
+        showToast("Unsaved changes present", "warning", 2000);
+      }
+    }
+    // Ctrl+F / Cmd+F -> Focus Storyboard Search if open
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+      const search = $("storyboard-search");
+      if (search && !search.closest("[hidden]")) {
+        e.preventDefault();
+        search.focus();
+        search.select();
+      }
+    }
+    // Escape -> Close dialogs or search
+    if (e.key === "Escape") {
+      const search = $("storyboard-search");
+      if (document.activeElement === search && search.value) {
+        search.value = "";
+        search.dispatchEvent(new Event("input"));
+      }
+      const overlay = $("sidebar-overlay");
+      if (overlay && !overlay.hidden) {
+        const sidebar = document.querySelector(".sidebar");
+        if (sidebar) sidebar.classList.remove("is-open");
+        overlay.hidden = true;
+      }
+    }
+  });
+}
+
+// Hook into DOM ready
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => {
+    initTheme();
+    initMobileSidebar();
+    initKeyboardShortcuts();
+  });
+} else {
+  initTheme();
+  initMobileSidebar();
+  initKeyboardShortcuts();
+}
