@@ -60,6 +60,72 @@ def guide(key):
     return PRESETS.get(key, {}).get('guide', GENERAL_GUIDE)
 
 
+# What beginners commonly get wrong about each episode's topic: "they think X; the truth is Y". Used for
+# the episode's Claude prompt when the workspace's own Viewer questions say nothing about that topic.
+CONFUSIONS = {
+    'machine-learning': {
+        'Supervised Learning': 'Many beginners think the model is told the rule; the truth is it only sees examples with answers (labels) and works out the rule itself.',
+        'Unsupervised Learning': 'Many beginners cannot see how a model learns without answers; the truth is it finds structure (groups, patterns) in the data itself, and a person decides what the groups mean.',
+        'Training vs Testing Data': 'Many beginners test a model on the data it trained on; the truth is that only unseen test data shows whether it learned the pattern or memorised the examples.',
+        'Overfitting and Underfitting': 'Many beginners think higher training accuracy is always better; the truth is a perfect training score can mean the model memorised the data and fails on new data.',
+        'Linear Regression': 'Many beginners think "regression" means going backwards; the truth is it fits a line that predicts a number, made less wrong step by step.',
+        'Logistic Regression': 'Many beginners think it predicts numbers because it is called regression; the truth is it predicts a probability between 0 and 1, then a yes or no answer.',
+        'Decision Trees': 'Many beginners think the computer reasons like a human; the truth is it just asks the yes or no question that splits the data best, again and again.',
+        'Random Forest': 'Many beginners think more trees just repeat the same tree; the truth is each tree sees different data and the vote cancels out individual mistakes.',
+        'K-Nearest Neighbors': 'Many beginners think the model learns rules while training; the truth is it learns nothing in advance and compares each new point with its closest neighbours.',
+        'K-Means Clustering': 'Many beginners think K-means needs labels; the truth is it finds groups with no labels at all, and the person chooses K.',
+        'Model Evaluation': 'Many beginners judge a model by one number; the truth is the right measure depends on which mistakes are costly.',
+        'Accuracy, Precision, Recall, F1': 'Many beginners think 95% accuracy means a great model; the truth is that if 95% of patients are healthy, a model that always says "healthy" scores 95% and finds no one who is sick.',
+        'Confusion Matrix': 'Many beginners think it is something confusing; the truth is it is a 2 by 2 table counting right and wrong answers by type.',
+        'Cross Validation': 'Many beginners trust one train and test split; the truth is one lucky split can mislead, and several rounds give an honest average.',
+        'Feature Engineering': 'Many beginners think a better algorithm matters most; the truth is better inputs often improve a model more than a fancier model does.',
+    },
+    'deep-learning': {
+        'The Artificial Neuron': 'Many beginners think an artificial neuron is like a brain cell that thinks; the truth is it multiplies inputs by weights, adds them up and applies one simple function.',
+        'Activation Functions': 'Many beginners think activation functions are optional decoration; the truth is without them, any number of layers collapses into one straight line.',
+        'Gradient Descent': 'Many beginners think the model searches every possible answer; the truth is it only looks at the slope where it stands and takes a small step downhill.',
+        'Backpropagation': 'Many beginners think backpropagation is a different network; the truth is it is the same network run in reverse to share out the blame for the error.',
+        'Learning Rate and Optimizers': 'Many beginners think a bigger learning rate learns faster; the truth is too big a step overshoots the minimum and never settles.',
+        'Overfitting, Dropout and Regularization': 'Many beginners think switching neurons off (dropout) must hurt the model; the truth is it stops neurons relying on each other, so the model generalises better.',
+        'Convolutional Neural Networks': 'Many beginners think a CNN looks at the whole image at once; the truth is small filters slide across it, finding edges first and shapes later.',
+        'Recurrent Neural Networks': 'Many beginners think an RNN reads the whole sentence at once; the truth is it reads one word at a time and carries a memory forward.',
+        'Attention Mechanism': 'Many beginners think attention means the model is aware or focused like a person; the truth is it is a set of weights deciding how much each word uses every other word.',
+        'Transformers': 'Many beginners think transformers read words in order like humans; the truth is they look at all words at once and use attention to relate them.',
+        'Transfer Learning': 'Many beginners think every model must be trained from scratch; the truth is you can start from a model that already learned general features and fine-tune it.',
+    },
+}
+
+
+def recognise(topics):
+    """The preset a playlist was built from, recognised by its topics (for workspaces made before presets)."""
+    mine = {t.strip().casefold() for t in topics or []}
+    best = max(PRESETS, key=lambda key: len(mine & {t.casefold() for t in PRESETS[key]['topics']}))
+    return best if len(mine & {t.casefold() for t in PRESETS[best]['topics']}) >= max(3, len(mine) // 2) else None
+
+
+def viewer_confusions(topic, series=None, own=''):
+    """The confusions to fix in this episode: the workspace's own lines for this topic, the series' built-in
+    one, then lines for every episode. A line "Topic: text" belongs to that episode; other lines apply to all."""
+    topic_key = (topic or '').strip().casefold()
+    lines, specific = [], []
+    for line in (own or '').splitlines():
+        line = line.strip().lstrip('-•* ').strip()
+        if not line:
+            continue
+        head, sep, rest = line.partition(':')
+        if sep and head.strip().casefold() == topic_key:
+            specific.append(rest.strip())
+        elif sep and head.strip().casefold() in {t.casefold() for p in PRESETS.values() for t in p['topics']} | {topic_key}:
+            continue  # meant for another episode of a playlist
+        else:
+            lines.append(line)
+    # The built-in line says what the truth is; a viewer's own words (kept first) usually only say what confused them.
+    built_in = next((text for name, text in CONFUSIONS.get(series or '', {}).items() if name.casefold() == topic_key), None)
+    if built_in:
+        specific.append(built_in)
+    return specific + lines
+
+
 def listing():
     """Presets for the studio's workspace dialog."""
     return [{'key': key, 'name': p['name'], 'topics': p['topics']} for key, p in PRESETS.items()]

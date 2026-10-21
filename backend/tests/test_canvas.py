@@ -185,6 +185,22 @@ class MachineLearningVisualTests(unittest.TestCase):
         self.assertAlmostEqual(leaky['data'][0][1], -.2)
         self.assertAlmostEqual(tanh['data'][-1][1], .964, places=3)
 
+    def test_viewer_confusions_reach_the_claude_prompt(self):
+        from backend.services.claude_prompt import episode_prompt
+        from backend.services.series import recognise
+        from backend.services.workspaces import MACHINE_LEARNING_TOPICS as topics
+        self.assertEqual(recognise(topics), 'machine-learning')
+        self.assertIsNone(recognise(['Cooking', 'Gardening']))
+        own = ('Overfitting and Underfitting: A viewer asked why their model fails on new data.\n'
+               'Supervised Learning: only for that episode.\nUse an analogy before every term.')
+        prompt = episode_prompt('Overfitting and Underfitting', 5, 'Machine Learning', topics, series='machine-learning', questions=own)
+        block = prompt[prompt.index('BEGINNER CONFUSION TO FIX'):]
+        self.assertIn('A viewer asked why their model fails', block)
+        self.assertIn('the truth is a perfect training score', block)
+        self.assertIn('Use an analogy before every term.', block)
+        self.assertNotIn('only for that episode', block)
+        self.assertNotIn('BEGINNER CONFUSION', episode_prompt('Cooking basics', 3))
+
     def test_series_guides_reach_the_claude_prompt(self):
         from backend.services.claude_prompt import episode_prompt
         from backend.services.series import PRESETS

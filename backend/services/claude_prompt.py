@@ -15,15 +15,16 @@ def rules():
     return text.split('\n---\n', 1)[1].strip()
 
 
-def episode_prompt(topic, minutes=4, playlist=None, topics=(), audience='beginners', series=None):
+def episode_prompt(topic, minutes=4, playlist=None, topics=(), audience='beginners', series=None, questions=''):
     """The full prompt for `topic`; with a playlist, Claude also gets the episode's place in the series."""
     topic = topic.strip()
     words = max(150, min(1600, round(minutes * WORDS_PER_MINUTE)))
     body = rules().replace('<TOPIC>', topic).replace('Audience: beginners.', f'Audience: {audience}.')
     body = body.replace('about <N> words (140 words is about 1 minute)', f'about {words} words (about {minutes:g} minutes)')
     topics = [t.strip() for t in topics if t.strip()]
+    confusion = confusion_block(topic, series, questions)
     if not playlist or not topics:
-        return body
+        return body + confusion
     known = [t.casefold() for t in topics]
     index = known.index(topic.casefold()) if topic.casefold() in known else None
     lines = [f'SERIES CONTEXT',
@@ -41,4 +42,19 @@ def episode_prompt(topic, minutes=4, playlist=None, topics=(), audience='beginne
             lines.append('- It is the final episode: close the recap by connecting everything the playlist covered.')
     from backend.services.series import guide
     lines += [guide(series), f'- Use "{topic}" as the title idea in the first paragraph.']
-    return body + '\n\n' + '\n'.join(lines)
+    return body + '\n\n' + '\n'.join(lines) + confusion
+
+
+def confusion_block(topic, series=None, questions=''):
+    """What beginners get wrong about this topic, so the script fixes that instead of only defining terms."""
+    from backend.services.series import viewer_confusions
+    found = viewer_confusions(topic, series, questions)
+    if not found:
+        return ''
+    return '\n\n' + '\n'.join(['BEGINNER CONFUSION TO FIX', *[f'- {line}' for line in found],
+        'Make the script:',
+        '- Open with this confusion as a question in the first paragraph; it is also the "hook" line in the publish block.',
+        '- Use one everyday analogy before any technical term.',
+        '- Show the wrong idea and the right idea side by side in one scene.',
+        '- Use one tiny worked example with real numbers a beginner can check.',
+        '- End the recap with one sentence that clears up the confusion directly.'])

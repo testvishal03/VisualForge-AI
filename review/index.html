@@ -409,6 +409,9 @@ Make the explanation concrete and concise. Avoid hype.</textarea
           maxlength="160"
           value="beginners"
         />
+        <label for="space-viewer-questions">Viewer questions and confusions <span>(added to every Copy Claude prompt)</span></label>
+        <textarea id="space-viewer-questions" rows="4" maxlength="6000" placeholder="Supervised Learning: A Reddit viewer said supervised vs unsupervised still confuses newcomers.&#10;Overfitting and Underfitting: Many beginners think 100% training accuracy means a perfect model.&#10;Explain every new term with an everyday analogy first."></textarea>
+        <p class="helper">One per line. Start with an episode's topic and a colon to use it only for that episode; other lines apply to every episode. Machine Learning and Deep Learning playlists also get a built-in confusion for each topic you leave out.</p>
         <label for="space-voice">Narration voice</label>
         <div class="voice-row"><select id="space-voice"></select><button type="button" id="space-voice-play" class="secondary">Listen</button></div>
         <audio id="space-voice-audio" preload="none" hidden></audio>
