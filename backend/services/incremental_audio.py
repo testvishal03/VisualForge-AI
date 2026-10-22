@@ -27,6 +27,14 @@ def pause_after(text):
     return PAUSES.get(text.rstrip('"\'\u201d\u2019 ')[-1:], DEFAULT_PAUSE)
 
 
+def gaps(parts):
+    """Seconds of silence after each sentence but the last: longer after a definition, and longest
+    after a question the next sentence answers (see pacing)."""
+    from backend.services.pacing import DEFINITION_PAUSE, THINK_PAUSE, kinds
+    special = {'think': THINK_PAUSE, 'define': DEFINITION_PAUSE}
+    return [special.get(kind, pause_after(text)) for text, kind in zip(parts[:-1], kinds(parts))]
+
+
 def level(pcm: bytes) -> bytes:
     """Scale 16-bit speech to a common loudness, limited so peaks never clip."""
     import numpy as np
@@ -43,6 +51,11 @@ def speech_key(narration, voice=DEFAULT_VOICE, directed=False, lexicon=None):
     settings = {'narration': narration, 'voice': voice, 'engine': 'kokoro-onnx-0.6.1-v1.0', 'speed': 1, 'seed': SEED}
     if directed:
         settings['timing'] = TIMING
+        # Only scenes with a definition or think pause get a new key, so other scenes keep their audio.
+        parts = sentences(narration)
+        paced = gaps(parts)
+        if paced != [pause_after(text) for text in parts[:-1]]:
+            settings['pacing'] = paced
     # Only narration a dictionary entry changes gets a new key, so unrelated scenes keep their audio.
     spoken = respell(narration, lexicon)
     if spoken != narration:
@@ -83,6 +96,7 @@ def validate_beats(beats, narration, duration):
 
 def sentence_speech(narration, pending, voice, synthesizer):
     parts = sentences(narration)
+    pauses = gaps(parts)
     beats, samples, params, cursor = [], [], None, 0
     for index, text in enumerate(parts):
         part = pending.parent/f'part-{index}.wav'
@@ -106,7 +120,7 @@ def sentence_speech(narration, pending, voice, synthesizer):
                       'words': offset_words(local, start, end)})
         cursor += frames
         if index < len(parts)-1:
-            gap = round(pause_after(text) * 24000)
+            gap = round(pauses[index] * 24000)
             samples.append(b'\0\0'*gap)
             cursor += gap
     with wave.open(str(pending), 'wb') as writer:

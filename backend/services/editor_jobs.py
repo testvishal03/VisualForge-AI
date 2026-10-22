@@ -326,6 +326,12 @@ class EditorJobs:
                 authored = document['scenes'][scene['id']-1]
                 if authored['uid'] in reminder_cards:
                     scene['reminder'] = reminders.card(reminder_cards[authored['uid']], scene['beats'])
+                # The silence after a question the next sentence answers: "Pause and think", unless a reminder is showing.
+                from backend.services.pacing import think_moment
+                moment = think_moment(scene['beats'])
+                card = scene.get('reminder')
+                if moment and moment['until'] - moment['t'] >= 1 and not (card and card['t'] < moment['until'] and moment['t'] < card['until']):
+                    scene['think'] = moment
                 from backend.services.choreography import compile_scene, timed
                 choreography = compile_scene(authored)
                 if choreography:scene['choreography']=timed(choreography,scene['beats'])

@@ -16,7 +16,8 @@ DEFINES = r'(?:is|are|means|refers to)'
 # A meaning that leans on its own scene ("that chaos", "this", "anyway"), or describes instead of
 # defining ("the most common way…"), does not stand alone on a card.
 CONTEXT = re.compile(r'\b(?:this|these|those|it|its|they|them|their|here|anyway|above|below|circle|box|arrow|picture|screen)\b'
-                     r'|^(?:the|one of the) (?:most|best|biggest|main|simplest|first|last|key)\b|^(?:just|also|really|actually|still|not)\b', re.I)
+                     r'|^(?:the|one of the) (?:most|best|biggest|main|simplest|first|last|key)\b|^(?:just|also|really|actually|still|not)\b'
+                     r'|^(?:behind|everywhere|used|seriously|super|very|pretty|kind of|sort of|a whole)\b|\bvibe\b', re.I)
 
 
 def meaning(term, sentence):
