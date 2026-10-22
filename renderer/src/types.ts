@@ -117,6 +117,8 @@ export type VideoData = {
     logo?: string;
     /** Lesson topics for the intro and outro when they differ from this video's scenes (chapters). */
     agenda?: string[];
+    /** The episode's parts (scene numbers, inclusive), for the "you are here" bar along the top. */
+    sections?: Section[];
   };
   scenes: Scene[];
   /** A designed cover: 2-4 big words (one highlighted) beside the episode's most striking scene. */
@@ -126,3 +128,5 @@ export type VideoData = {
 export type VideoProps = { videoData: VideoData };
 
 export type Reminder = {term: string; meaning: string; source: string; t: number; until: number};
+
+export type Section = {title: string; from: number; to: number};

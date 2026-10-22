@@ -46,7 +46,7 @@ def extract(text):
 
 def validate(block):
     """A clean copy of the publish block, or ValueError naming the problem."""
-    if not isinstance(block, dict) or set(block) - {'titles', 'description', 'tags', 'hashtags', 'thumbnail', 'shorts', 'hook'}:
+    if not isinstance(block, dict) or set(block) - {'titles', 'description', 'tags', 'hashtags', 'thumbnail', 'shorts', 'hook', 'parts'}:
         raise ValueError('expected {"titles": [...], "description": "...", "tags": [...], "hashtags": [...], "thumbnail": {...}}')
     titles = block.get('titles', [])
     if not isinstance(titles, list) or not 1 <= len(titles) <= 8 or any(not isinstance(t, str) or not t.strip() for t in titles):
@@ -75,6 +75,10 @@ def validate(block):
         result['shorts'] = shorts(block['shorts'])
     if 'hook' in block:
         result['hook'] = hook(block['hook'])
+    if 'parts' in block:
+        # The episode's parts for the "you are here" bar; scene numbers are checked against the script later.
+        from backend.services.sections import validate as validate_parts
+        result['parts'] = validate_parts(block['parts'], None)
     return result
 
 

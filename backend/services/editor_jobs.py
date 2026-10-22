@@ -387,6 +387,12 @@ class EditorJobs:
             self.state['sample_scene_ids']=[s['id'] for s in data['scenes']]
             self.state['message']='Visual preview uses complete scenes. Narrated intros and outros are included with selected excerpts when available.'
         data['style']=self.workspaces.style(project['id'])
+        if action not in {'preview','motion','style_preview','story_preview'}:
+            # The episode's parts, for the "you are here" bar along the top.
+            from backend.services.sections import for_document as episode_parts
+            parts = episode_parts(document, (project.get('source') or {}).get('seo'))
+            if parts:
+                data['style']['sections'] = parts
         # Narrated bookends already include their own measured audio and title treatment.
         if data['scenes'][0].get('choreography',{}).get('layout')=='intro':data['style']['showIntro']=False
         if data['scenes'][-1].get('choreography',{}).get('layout')=='outro':data['style']['showOutro']=False

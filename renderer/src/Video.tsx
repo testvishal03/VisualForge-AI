@@ -12,6 +12,7 @@ import {IntroScene, OutroScene} from './components/Bookends';
 import {CanvasScene} from './components/CanvasScene';
 import {EndScreen} from './components/Branding';
 import {ReminderCard, ThinkPause} from './components/ReminderCard';
+import {SectionBar} from './components/SectionBar';
 
 /** The topic guide follows each scene's stage: light for illustrated boards, themed dark otherwise. */
 function guideColors(scene: Scene, theme?: string, light = false) {
@@ -44,8 +45,8 @@ export const Video = ({videoData}: VideoProps) => {
           {scene.canvas ? <CanvasScene scene={scene} data={videoData} index={index} total={timeline.scenes.length} first={from===0} previous={timeline.scenes[index-1]?.scene}/>
             : scene.visual ? <MotionScene scene={scene} style={videoData.style} globalFrame={globalFrame} first={from===0} previous={timeline.scenes[index-1]?.scene} next={timeline.scenes[index+1]?.scene} guide={guide} light={light}/> : <TextScene headline={scene.headline} body={scene.body} />}
           {guide && scene.visual && !scene.canvas && <TopicGuide scenes={videoData.scenes} index={index} colors={guideColors(scene, videoData.style?.theme, light)}/>}
-          {scene.reminder && <ReminderCard reminder={scene.reminder}/>}
-          {scene.think && <ThinkPause think={scene.think}/>}
+          {scene.reminder && <ReminderCard reminder={scene.reminder} low={!scene.canvas}/>}
+          {scene.think && <ThinkPause think={scene.think} low={!scene.canvas}/>}
           <SceneAudio src={scene.audio} />
         </Sequence>
       ))}
@@ -55,6 +56,7 @@ export const Video = ({videoData}: VideoProps) => {
           {videoData.style?.outro && <Sequence from={Math.round(BOOKEND_LEAD_FRAMES*fps/30)} layout="none"><SceneAudio src={videoData.style.outro.audio}/></Sequence>}
         </Sequence>
       )}
+      {videoData.style?.sections && <SectionBar sections={videoData.style.sections} scenes={timeline.scenes} fps={fps}/>}
       {videoData.style?.effects && <SceneAudio src={videoData.style.effects}/>}
       {timeline.endFrames > 0 && (
         <Sequence key="end-screen" from={timeline.endFrom} durationInFrames={timeline.endFrames}>
