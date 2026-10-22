@@ -421,7 +421,11 @@ def make_server(port=8765, root=ROOT, directory=None):
                     text, title = body.get('text'), body.get('title')
                     if not isinstance(text, str) or len(text) > 64000 or title is not None and not isinstance(title, str):
                         raise ValueError('Paste up to 64,000 characters of narration.')
-                    return self.json_response(check(text, title.strip()[:120] if title and title.strip() else None))
+                    # A new episode of a series: terms its earlier episodes used are already known to viewers.
+                    from backend.services.clarity import taught
+                    space = body.get('workspace')
+                    known = taught(store, jobs.workspaces.get(space, active=False)['episodes']) if space else set()
+                    return self.json_response(check(text, title.strip()[:120] if title and title.strip() else None, known))
                 if path == '/api/page-to-script':
                     # Formatting conversion only; the result returns to the editor for review.
                     from backend.services.page_script import page_to_script

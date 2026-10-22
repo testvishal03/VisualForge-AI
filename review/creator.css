@@ -349,3 +349,6 @@ body.theme-dark dialog {
   color: #e2e8f0 !important;
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7) !important;
 }
+.clarity-line{margin:8px 0 12px;padding:9px 12px;border-radius:8px;font-size:13px;line-height:1.5;border-left:3px solid var(--accent);background:rgba(20,108,96,.07)}
+.clarity-line.needs-work{border-left-color:#d9a03f;background:rgba(217,160,63,.1)}
+.clarity-line .helper{display:block;margin-top:2px}
