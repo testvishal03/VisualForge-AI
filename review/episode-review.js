@@ -2,12 +2,21 @@
 const episodePanel=element('section',undefined,'episode-review');episodePanel.id='episode-review';
 $('creator-result').insertBefore(episodePanel,$('script-review'));
 let episodeKey='',storyStartUid=null,storyProjectId=null;
+/** "9 of 11 technical terms are explained before they are used", with the ones still to explain. */
+function clarityLine(c){
+  const ok=c.explained===c.terms,line=element('p',undefined,`clarity-line ${ok?'is-clear':'needs-work'}`);
+  line.append(element('strong',c.terms?`Clarity: ${c.explained} of ${c.terms} new technical term${c.terms===1?'':'s'} explained before use.`:'Clarity: no new technical terms in this episode.'));
+  if(!ok)line.append(document.createTextNode(` Still to explain: ${c.unexplained.join(', ')}. See the Clarity notes on each scene.`));
+  if(c.series_terms)line.append(element('span',` ${c.series_terms} term${c.series_terms===1?'':'s'} taught in earlier episodes of this series count as known.`,'helper'));
+  return line;
+}
 function renderEpisodeReview(){
   const p=state.project,report=p?.episode_review;episodePanel.hidden=!report;
   if(!report){episodeKey='';return;}
   const key=JSON.stringify([p.id,p.revision,report,p.visual_candidate,p.story_preview,!!state.busy,!!state.pending]);
   if(key===episodeKey)return;episodeKey=key;episodePanel.replaceChildren();
   episodePanel.append(element('h2','Review your episode'),element('p',`${report.scenes.length} scenes · ${report.warnings} review notes. ${report.measured?'Timing is measured.':'Timeline positions are estimates until all narration is recorded.'} ${report.notice}`,'helper'));
+  if(report.clarity&&(report.clarity.terms||report.clarity.series_terms))episodePanel.append(clarityLine(report.clarity));
   if(storyProjectId!==p.id){storyProjectId=p.id;storyStartUid=null;}
   if(!p.long_video){
     const area=element('div',undefined,'story-preview');area.append(element('h3','Watch a continuous preview'));

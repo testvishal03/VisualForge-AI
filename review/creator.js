@@ -23,7 +23,7 @@ function scheduleScriptCheck(){
   if(creatorMode!=='script'||!text.trim()){$('script-check').hidden=true;return;}
   scriptCheckTimer=setTimeout(async()=>{
     const seq=++scriptCheckSeq;
-    try{const result=await api('/api/check-script',{text,title:$('studio-title').value.trim()||null});if(seq===scriptCheckSeq)renderScriptCheck(result);}
+    try{const result=await api('/api/check-script',{text,title:$('studio-title').value.trim()||null,workspace:state.spaceId||null});if(seq===scriptCheckSeq)renderScriptCheck(result);}
     catch{if(seq===scriptCheckSeq)$('script-check').hidden=true;}
   },700);
 }
@@ -36,6 +36,7 @@ function renderScriptCheck(r){
     const e=r.estimate,m=Math.max(1,Math.round(e.seconds/60)),p=e.parts,mins=s=>s<90?`${Math.round(s)} s`:`${Math.round(s/60)} min`;
     box.append(element('p',`Generating takes about ${m} min on this computer (visual planning ${mins(p.planning)}, voice ${mins(p.voice)}, rendering ${mins(p.render)}). Edits later re-render only the scenes that change.`,'check-estimate'));
   }
+  if(r.clarity&&(r.clarity.terms||r.clarity.series_terms))box.append(clarityLine(r.clarity));
   if(!r.issues.length)box.append(element('p','No problems found. Every word will be narrated as written.','check-good'));
   const list=element('ul');
   for(const issue of r.issues){

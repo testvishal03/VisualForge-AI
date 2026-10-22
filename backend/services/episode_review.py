@@ -43,7 +43,7 @@ def review(result):
             if actions:recent_forms.append(actions['form'])
             form=(actions or {}).get('form') or (choreo or {}).get('layout') or plan.get('kind') or s['visual']['kind']
             run=run+1 if form==previous else 1;previous=form
-            warnings=[q['message'] for q in chapter.get('quality',{}).get('issues',[]) if q.get('scene')==i+1]
+            warnings=[q['message'] for q in chapter.get('quality',{}).get('issues',[])+chapter.get('clarity',{}).get('issues',[]) if q.get('scene')==i+1]
             if run>=3:warnings.append('This composition repeats across at least three scenes. Review pacing and focus.')
             if len(s['body'].split())+sum(len(o['label'].split()) for o in (choreo or {}).get('objects',[]))>32:warnings.append('Dense labels: check readability at normal playback size.')
             if duration>15 and not choreo and form in {'fallback','explanation','title','takeaway'}:warnings.append('Long static passage: consider a worked example or a shorter explanation.')
@@ -56,7 +56,8 @@ def review(result):
             offset+=frames/30
         if last!='outro':offset+=bookend_seconds(style,'outro')
     # Seeking is exposed only when every start can be derived from measured audio.
-    return {'scenes':rows,'measured':bool(rows) and all(s['measured'] for s in rows),'warnings':sum(len(s['warnings']) for s in rows),'notice':'Editorial checks are review aids, not factual or aesthetic guarantees.'}
+    clarity=result.get('clarity');clarity=clarity and {k:clarity[k] for k in ('terms','explained','unexplained','series_terms')}
+    return {'clarity':clarity,'scenes':rows,'measured':bool(rows) and all(s['measured'] for s in rows),'warnings':sum(len(s['warnings']) for s in rows),'notice':'Editorial checks are review aids, not factual or aesthetic guarantees.'}
 
 
 def propose(jobs,project,uid,instructions):

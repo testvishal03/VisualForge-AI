@@ -17,6 +17,14 @@ NARRATION RULES
 - Plain text paragraphs, one teaching point each, 2–4 sentences, under 25 words per sentence.
 - Separate paragraphs with a blank line. First paragraph introduces the topic; last is a short recap.
 - Write words, not symbols: "for example" not "e.g.", "versus" not "vs.", "10 million" not "10M", no URLs.
+- Explain every technical term in the sentence where it is first spoken ("A label is the right answer
+  for one example"), or name it as "called X" right after showing the idea. Never use a term first and
+  explain it scenes later.
+- Bring in at most two new terms per paragraph, and give each new idea a concrete example: a number,
+  an everyday object, or "imagine…".
+- Say an acronym's words the first time ("large language model, or LLM").
+- Start each paragraph by naming its subject ("Gradient descent…"), not "It" or "This": the picture
+  changes with every paragraph.
 - Do not say "in this video" or "we'll explore".
 - Do not greet viewers, name the channel, or ask them to like, share or subscribe: the app adds a spoken
   channel welcome before the first paragraph and a sign-off with the next topic after the recap.

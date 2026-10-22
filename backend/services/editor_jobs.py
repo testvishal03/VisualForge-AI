@@ -565,6 +565,8 @@ class EditorJobs:
         from backend.services.visual_storytelling import plan_document as visual_plan
         result['visual_plan'] = visual_plan(project['document'])
         result['quality'] = quality(project['document'])
+        from backend.services.clarity import for_project as clarity
+        result['clarity'] = clarity(self.store, self.workspaces.for_project(project['id']), project)
         from backend.services.teaching_plan import plan_document
         result['teaching_plan'] = plan_document(project['document'])
         from backend.services.code_examples import select_spec

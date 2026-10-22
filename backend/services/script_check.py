@@ -132,8 +132,10 @@ def _explainer_note(kind):
     return 'illustrative'
 
 
-def check(text, title=None):
-    """Findings for a pasted script: counts, issues (error / warning / info) and planned animations."""
+def check(text, title=None, known=()):
+    """Findings for a pasted script: counts, issues (error / warning / info) and planned animations.
+
+    `known` are terms the series' earlier episodes already used (see clarity.taught)."""
     from backend.services.page_script import looks_like_markdown, page_to_script
     issues, converted = [], False
     from backend.services.canvas import CanvasError, extract, validate as validate_canvas
@@ -246,6 +248,10 @@ def check(text, title=None):
         for title in seo['titles']:
             for note in title_notes(title):
                 issues.append(_issue('info', f'Title "{title}" {note}.'))
+    from backend.services.clarity import review as clarity
+    found, summary = clarity([sentences(scene.narration) for scene in video.scenes], title or '', known)
+    issues.extend(found)
+    report['clarity'] = {**summary, 'series_terms': len(known)}
     order = {'error': 0, 'warning': 1, 'info': 2}
     issues.sort(key=lambda row: (order[row['level']], row['scene'] or 0))
     return report
