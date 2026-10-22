@@ -158,6 +158,8 @@ class Workspaces:
             raise ValueError('sound_effects must be true or false')
         if 'color_key' in w and not isinstance(w['color_key'], bool):
             raise ValueError('color_key must be true or false')
+        if 'reminder_cards' in w and not isinstance(w['reminder_cards'], bool):
+            raise ValueError('reminder_cards must be true or false')
         if 'narrated_bookends' in w and not isinstance(w['narrated_bookends'], bool):
             raise ValueError('narrated_bookends must be true or false')
         if w.get('channel_name') is not None:
@@ -179,7 +181,7 @@ class Workspaces:
         with self.store.lock:
             catalog=self.read()
             w=self.new(body.get('name',''), body.get('kind','single'))
-            for key in ('theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script','sound_effects','color_key','series_style','viewer_questions'):
+            for key in ('theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script','sound_effects','color_key','reminder_cards','series_style','viewer_questions'):
                 if key in body: w[key]=body[key]
             self.validate(w)
             catalog.append(w)
@@ -213,8 +215,8 @@ class Workspaces:
             elif action=='trash': w['deleted']=True
             elif w['deleted']: raise ValueError('Restore this workspace first')
             elif action=='save':
-                old_style = {key:w.get(key) for key in ('theme','brand','voice','show_intro','show_outro','music','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script','sound_effects','color_key')}
-                for key in ('name','kind','theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script','sound_effects','color_key','series_style','viewer_questions'):
+                old_style = {key:w.get(key) for key in ('theme','brand','voice','show_intro','show_outro','music','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script','sound_effects','color_key','reminder_cards')}
+                for key in ('name','kind','theme','audience','brand','voice','show_intro','show_outro','music','topics','current_topic','pronunciations','end_screen','logo','channel_name','narrated_bookends','intro_script','outro_script','sound_effects','color_key','reminder_cards','series_style','viewer_questions'):
                     if key in body: w[key]=body[key]
                 self.validate(w)
                 if old_style != {key:w.get(key) for key in old_style}:
@@ -231,7 +233,7 @@ class Workspaces:
             elif action=='duplicate':
                 duplicate=self.new(w['name'][:110]+' (copy)',w['kind'])
                 for key in ('theme','audience','brand','show_intro','show_outro','music','end_screen'): duplicate[key]=w.get(key,False)
-                for key in ('logo','channel_name','narrated_bookends','intro_script','outro_script','sound_effects','color_key','series_style','viewer_questions'):
+                for key in ('logo','channel_name','narrated_bookends','intro_script','outro_script','sound_effects','color_key','reminder_cards','series_style','viewer_questions'):
                     if key in w: duplicate[key]=w[key]
                 duplicate['voice']=w.get('voice',DEFAULT_VOICE)
                 if w.get('pronunciations'): duplicate['pronunciations']=dict(w['pronunciations'])
@@ -273,6 +275,8 @@ class Workspaces:
             # The series colour key (on unless switched off) explains what each colour means.
             if w.get('color_key') is not False:
                 style['colorKey'] = True
+            if w.get('reminder_cards') is not False:
+                style['reminderCards'] = True
             # Spoken bookends (on unless switched off): their settings are part of the style, so
             # changing the channel name or a script marks earlier renders out of date.
             if w.get('narrated_bookends') is not False and (style['showIntro'] or style['showOutro']):

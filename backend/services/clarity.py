@@ -195,7 +195,7 @@ def review(scenes, topic='', known=(), shown=None):
                  if t in first_definition and first_definition[t][0] <= number + 1 or number == 1 and t in topic_terms]
     order = {'warning': 0, 'info': 1}
     issues.sort(key=lambda row: (order[row['level']], row['scene']))
-    return issues, {'introduced': list(first_use), 'terms': len(first_use), 'explained': len(explained), 'unexplained': [t for t in first_use if t not in explained]}
+    return issues, {'introduced': list(first_use), 'definitions': {t: sentence for t, (_, sentence) in first_definition.items()}, 'terms': len(first_use), 'explained': len(explained), 'unexplained': [t for t in first_use if t not in explained]}
 
 
 _TAUGHT, _REVIEWS = {}, {}

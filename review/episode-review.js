@@ -17,6 +17,12 @@ function renderEpisodeReview(){
   if(key===episodeKey)return;episodeKey=key;episodePanel.replaceChildren();
   episodePanel.append(element('h2','Review your episode'),element('p',`${report.scenes.length} scenes · ${report.warnings} review notes. ${report.measured?'Timing is measured.':'Timeline positions are estimates until all narration is recorded.'} ${report.notice}`,'helper'));
   if(report.clarity&&(report.clarity.terms||report.clarity.series_terms))episodePanel.append(clarityLine(report.clarity));
+  if(p.reminders?.length){
+    // Terms taught earlier in the series, recalled on a card where this episode first uses them.
+    const line=element('p',undefined,'clarity-line is-clear');
+    line.append(element('strong',`Reminder cards: ${p.reminders.length}.`),document.createTextNode(' '+p.reminders.map(r=>`scene ${r.scene}: ${r.term} = ${r.meaning} (Ep ${r.episode})`).join(' · ')));
+    episodePanel.append(line);
+  }
   if(storyProjectId!==p.id){storyProjectId=p.id;storyStartUid=null;}
   if(!p.long_video){
     const area=element('div',undefined,'story-preview');area.append(element('h3','Watch a continuous preview'));
