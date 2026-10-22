@@ -1,6 +1,6 @@
 import {AbsoluteFill, useCurrentFrame, useVideoConfig} from 'remotion';
 import type {Scene, VideoData} from '../types';
-import {along, arrowEnds, BG, BOX_SUB, BOX_TITLE, boxSize, BUBBLE, bubbleSize, canvasCamera, COLORS, fitText, PANEL, PILL, placed, plotMapper, reveal, SIZES, tableSize, gridRows, textWidth, treeLayout, wrap, type CanvasElement, type PlacedNode} from '../canvas';
+import {along, arrowEnds, BG, BOX_SUB, BOX_TITLE, boxSize, BUBBLE, bubbleSize, canvasCamera, COLORS, fitText, PANEL, PILL, placed, plotMapper, reveal, SIZES, tableSize, gridRows, textWidth, treeLayout, wrap, type CanvasElement, type ColorKeyEntry, type PlacedNode} from '../canvas';
 import {Caption} from './Caption';
 import {ConceptIcon, conceptIcon} from './ConceptIcon';
 import {exitProgress, sceneSeconds} from '../transitions';
@@ -573,6 +573,28 @@ export function StageBackground({id, dot = 1.6, tile = 60, width = 1920, height 
   </>;
 }
 
+/**
+ * What the series' colours mean ("yellow: the model"), in the top band between the title tag and the
+ * scene counter: each colour is introduced as the episode first uses it, then the key fades away.
+ */
+function ColorKey({entries, t}: {entries?: ColorKeyEntry[]; t: number}) {
+  if (!entries?.length || t < entries[0].t) return null;
+  const fade = Math.min(1, (entries[0].until - t)/.5);
+  if (fade <= 0) return null;
+  // Every entry has its place from the start, read left to right, so nothing shifts as colours arrive.
+  const widths = entries.map(e => 48 + textWidth(e.label, 21));
+  let x = 1690 - widths.reduce((a, b) => a + b, 0) - 18*(entries.length - 1);
+  return <g opacity={fade}>{entries.map((e, i) => {
+    const left = x;
+    x += widths[i] + 18;
+    return t < e.t ? null : <g key={e.color} opacity={reveal(t, e.t, .4)}>
+      <rect x={left} y={45} width={widths[i]} height={38} rx={19} fill={PANEL} stroke={color(e.color)} strokeWidth={2}/>
+      <circle cx={left + 19} cy={64} r={8} fill={color(e.color)}/>
+      <text x={left + 34} y={65} dominantBaseline="central" fontSize={21} fontWeight={700} fill={COLORS.white}>{e.label}</text>
+    </g>;
+  })}</g>;
+}
+
 /** A scene drawn from its hand-designed canvas: dark stage, dot grid, timed elements, word captions. */
 export function CanvasScene({scene, data, index, total, first, previous}: {scene: Scene; data: VideoData; index: number; total: number; first: boolean; previous?: Scene}) {
   const frame = useCurrentFrame(), {fps} = useVideoConfig(), t = frame/fps;
@@ -582,6 +604,7 @@ export function CanvasScene({scene, data, index, total, first, previous}: {scene
     <svg viewBox="0 0 1920 1080" style={{position: 'absolute', inset: 0, width: '100%', height: '100%'}}>
       <text x={80} y={64} dominantBaseline="central" fontSize={26} fontWeight={800} letterSpacing={1} fill={COLORS.cyan}>{(data.title ?? '').toUpperCase().slice(0, 60)}</text>
       <text x={1840} y={64} textAnchor="end" dominantBaseline="central" fontSize={26} fontWeight={800} fill={COLORS.muted}>{String(index + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}</text>
+      <ColorKey entries={scene.canvas!.key} t={t}/>
       <g opacity={1 - exit} transform={`translate(960 540) scale(${camera.zoom}) translate(${-camera.x} ${-camera.y})`}>
         <CanvasArt elements={scene.canvas!.elements} t={t} previous={previous?.canvas?.elements}/>
       </g>

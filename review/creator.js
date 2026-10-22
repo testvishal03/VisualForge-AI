@@ -58,6 +58,12 @@ function renderScriptCheck(r){
     for(const f of r.layout_fixes){const li=element('li');li.append(element('span',`Scene ${f.scene}`,'check-scene'),document.createTextNode(f.message));fixed.append(li);}
     box.append(element('p','Layout fixed automatically:','check-highlights'),fixed);
   }
+  if(r.color_fixes?.length){
+    // Colours matched to the rest of the series when the video is made, so one idea keeps one colour.
+    const fixed=element('ul',undefined,'check-layout-fixes');
+    for(const f of r.color_fixes){const li=element('li');li.append(element('span',`Scene ${f.scene}`,'check-scene'),document.createTextNode(f.message));fixed.append(li);}
+    box.append(element('p','Colours matched to your series:','check-highlights'),fixed);
+  }
   const fixes=r.issues.filter(i=>i.fix).map(i=>i.fix);
   if(fixes.length>1){
     const all=element('button',`Apply all ${fixes.length} fixes`,'secondary check-fix');

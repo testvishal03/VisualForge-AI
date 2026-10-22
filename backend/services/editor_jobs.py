@@ -309,6 +309,13 @@ class EditorJobs:
             return
         from backend.services.visual_storytelling import plan_document as visual_plan, timed_plan as timed_visual_plan
         directions = visual_plan(document)['scenes']
+        # One colour per idea across the series, and the key that explains the colours as they first appear.
+        from backend.services import color_key
+        space = self.workspaces.for_project(project['id'])
+        recolor, first_colors = {}, {}
+        if (space or {}).get('color_key') is not False:
+            recolor, _ = color_key.harmonize(document, color_key.series_palette(self.store, space, project['id']))
+            first_colors = color_key.first_colors(document, recolor)
         recent_forms = []  # diagram layouts already used, so neighbouring scenes look different
         for scene in data['scenes']:
             if scene.get('beats'):
@@ -355,7 +362,9 @@ class EditorJobs:
                 if canvas:
                     # A hand-designed scene visual, timed to the measured narration.
                     from backend.services.canvas import timed as timed_canvas
-                    scene['canvas'] = timed_canvas(canvas, scene['beats'])
+                    scene['canvas'] = timed_canvas(color_key.apply(canvas, recolor.get(authored['uid'])), scene['beats'])
+                    if authored['uid'] in first_colors:
+                        scene['canvas']['key'] = color_key.key(scene['canvas'], first_colors[authored['uid']], (space or {}).get('series_style'))
             scene['visual'] = timed_visual({k: v for k, v in document['scenes'][scene['id']-1]['visual'].items() if k != 'canvas'}, scene['narration'], scene.get('beats', []))
             if scene.get('demonstration'):
                 scene['visual'] = {'kind':'example','items':[],'directed':True,'revealAt':[],'transition':'fade'}

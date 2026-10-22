@@ -424,8 +424,11 @@ def make_server(port=8765, root=ROOT, directory=None):
                     # A new episode of a series: terms its earlier episodes used are already known to viewers.
                     from backend.services.clarity import taught
                     space = body.get('workspace')
-                    known = taught(store, jobs.workspaces.get(space, active=False)['episodes']) if space else set()
-                    return self.json_response(check(text, title.strip()[:120] if title and title.strip() else None, known))
+                    from backend.services.color_key import series_palette
+                    workspace = jobs.workspaces.get(space, active=False) if space else None
+                    known = taught(store, workspace['episodes']) if workspace else set()
+                    palette = series_palette(store, workspace) if (workspace or {}).get('color_key') is not False else None
+                    return self.json_response(check(text, title.strip()[:120] if title and title.strip() else None, known, palette))
                 if path == '/api/page-to-script':
                     # Formatting conversion only; the result returns to the editor for review.
                     from backend.services.page_script import page_to_script

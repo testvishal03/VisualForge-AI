@@ -64,7 +64,9 @@ export function treeLayout(e: CanvasElement): PlacedNode[] {
 
 /** Camera moves: from time t, glide over dur seconds to centre (x, y) at the given zoom (1 = whole stage). */
 export type CameraMove = {t: number; x: number; y: number; zoom: number; dur: number};
-export type Canvas = {elements: CanvasElement[]; camera?: CameraMove[]};
+/** One line of the series colour key: shown from `t` until `until` (seconds into the scene). */
+export type ColorKeyEntry = {color: string; label: string; t: number; until: number};
+export type Canvas = {elements: CanvasElement[]; camera?: CameraMove[]; key?: ColorKeyEntry[]};
 
 export const COLORS: Record<string, string> = {
   yellow: '#ffd23f', cyan: '#3ddcff', pink: '#ff5c8a', green: '#5be49b', red: '#ff5c5c',
