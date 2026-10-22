@@ -316,11 +316,16 @@ class EditorJobs:
         if (space or {}).get('color_key') is not False:
             recolor, _ = color_key.harmonize(document, color_key.series_palette(self.store, space, project['id']))
             first_colors = color_key.first_colors(document, recolor)
+        # Terms earlier episodes of the series taught, recalled on a small card where this one first uses them.
+        from backend.services import reminders
+        reminder_cards = reminders.plan(document, reminders.glossary(self.store, space, project['id'])) if (space or {}).get('reminder_cards') is not False else {}
         recent_forms = []  # diagram layouts already used, so neighbouring scenes look different
         for scene in data['scenes']:
             if scene.get('beats'):
                 scene['visualPlan'] = timed_visual_plan(directions[scene['id']-1], scene['beats'])
                 authored = document['scenes'][scene['id']-1]
+                if authored['uid'] in reminder_cards:
+                    scene['reminder'] = reminders.card(reminder_cards[authored['uid']], scene['beats'])
                 from backend.services.choreography import compile_scene, timed
                 choreography = compile_scene(authored)
                 if choreography:scene['choreography']=timed(choreography,scene['beats'])
@@ -575,7 +580,13 @@ class EditorJobs:
         result['visual_plan'] = visual_plan(project['document'])
         result['quality'] = quality(project['document'])
         from backend.services.clarity import for_project as clarity
-        result['clarity'] = clarity(self.store, self.workspaces.for_project(project['id']), project)
+        space = self.workspaces.for_project(project['id'])
+        result['clarity'] = clarity(self.store, space, project)
+        if (space or {}).get('reminder_cards') is not False:
+            from backend.services import reminders
+            uids = [s['uid'] for s in project['document']['scenes']]
+            planned = reminders.plan(project['document'], reminders.glossary(self.store, space, project['id']))
+            result['reminders'] = [{'scene': uids.index(uid) + 1, 'term': c['term'], 'meaning': c['meaning'], 'episode': c['episode']} for uid, c in planned.items()]
         from backend.services.teaching_plan import plan_document
         result['teaching_plan'] = plan_document(project['document'])
         from backend.services.code_examples import select_spec

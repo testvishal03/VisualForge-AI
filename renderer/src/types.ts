@@ -51,6 +51,8 @@ export type Scene = {
   explainer?: import('./explainer').Explainer;
   /** A hand-designed scene visual from the script, drawn instead of the automatic visuals. */
   canvas?: import('./canvas').Canvas;
+  /** A term an earlier episode of the series taught, recalled as this scene first uses it. */
+  reminder?: Reminder;
   actions?: import('./visual-actions').VisualActions;
   shots?: {sentence:number;text:string;mode:'wide'|'follow'|'detail';focus:number|null;label:string|null;start:number;end:number}[];
   visualPlan?: {kind:string;title:string;view:'overview'|'detail';carry:string|null;
@@ -120,3 +122,5 @@ export type VideoData = {
 };
 
 export type VideoProps = { videoData: VideoData };
+
+export type Reminder = {term: string; meaning: string; source: string; t: number; until: number};
