@@ -11,7 +11,7 @@ import {isIllustrated, lightCard, lightVideo} from './transitions';
 import {IntroScene, OutroScene} from './components/Bookends';
 import {CanvasScene} from './components/CanvasScene';
 import {EndScreen} from './components/Branding';
-import {ReminderCard} from './components/ReminderCard';
+import {ReminderCard, ThinkPause} from './components/ReminderCard';
 
 /** The topic guide follows each scene's stage: light for illustrated boards, themed dark otherwise. */
 function guideColors(scene: Scene, theme?: string, light = false) {
@@ -45,6 +45,7 @@ export const Video = ({videoData}: VideoProps) => {
             : scene.visual ? <MotionScene scene={scene} style={videoData.style} globalFrame={globalFrame} first={from===0} previous={timeline.scenes[index-1]?.scene} next={timeline.scenes[index+1]?.scene} guide={guide} light={light}/> : <TextScene headline={scene.headline} body={scene.body} />}
           {guide && scene.visual && !scene.canvas && <TopicGuide scenes={videoData.scenes} index={index} colors={guideColors(scene, videoData.style?.theme, light)}/>}
           {scene.reminder && <ReminderCard reminder={scene.reminder}/>}
+          {scene.think && <ThinkPause think={scene.think}/>}
           <SceneAudio src={scene.audio} />
         </Sequence>
       ))}

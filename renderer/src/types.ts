@@ -53,6 +53,8 @@ export type Scene = {
   canvas?: import('./canvas').Canvas;
   /** A term an earlier episode of the series taught, recalled as this scene first uses it. */
   reminder?: Reminder;
+  /** The silence after a question the next sentence answers, shown as "Pause and think". */
+  think?: {t: number; until: number};
   actions?: import('./visual-actions').VisualActions;
   shots?: {sentence:number;text:string;mode:'wide'|'follow'|'detail';focus:number|null;label:string|null;start:number;end:number}[];
   visualPlan?: {kind:string;title:string;view:'overview'|'detail';carry:string|null;

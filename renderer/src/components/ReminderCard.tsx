@@ -19,3 +19,19 @@ export function ReminderCard({reminder}: {reminder: Reminder}) {
     <span style={{color: '#a9b4d0', fontSize: 19, whiteSpace: 'nowrap'}}>· {reminder.source}</span>
   </div>;
 }
+
+/** "Pause and think" in the silence after a question: three dots run out as the answer approaches. */
+export function ThinkPause({think}: {think: {t: number; until: number}}) {
+  const frame = useCurrentFrame(), {fps} = useVideoConfig(), t = frame/fps;
+  const shown = Math.min(1, Math.max(0, (t - think.t)/.25), Math.max(0, (think.until + .3 - t)/.3));
+  if (shown <= 0) return null;
+  const left = Math.max(0, Math.min(1, (think.until - t)/(think.until - think.t)));
+  return <div style={{position: 'absolute', left: 80, top: 92, opacity: shown, transform: `scale(${.92 + .08*shown})`, transformOrigin: 'left center',
+    display: 'flex', alignItems: 'center', gap: 16, padding: '10px 22px 10px 14px', borderRadius: 14, background: '#0d1530f2',
+    border: '2px solid #ffd23f', boxShadow: '0 6px 24px #0008', fontFamily: FONT, color: '#ffffff', fontSize: 27, fontWeight: 700, zIndex: 20}}>
+    <span style={{display: 'flex', gap: 6}}>{[0, 1].map(i => <span key={i} style={{width: 8, height: 26, borderRadius: 3, background: '#ffd23f'}}/>)}</span>
+    <span>Pause and think</span>
+    <span style={{display: 'flex', gap: 8}}>{[0, 1, 2].map(i => <span key={i} style={{width: 12, height: 12, borderRadius: 6,
+      background: '#ffd23f', opacity: left > i/3 ? 1 : .2}}/>)}</span>
+  </div>;
+}

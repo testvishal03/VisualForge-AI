@@ -23,6 +23,9 @@ NARRATION RULES
 - Bring in at most two new terms per paragraph, and give each new idea a concrete example: a number,
   an everyday object, or "imagine…".
 - Say an acronym's words the first time ("large language model, or LLM").
+- Two or three times per video, before revealing a key idea, ask one real question and answer it in
+  the very next sentence ("So how does the model find the best line? It takes small steps downhill.").
+  The video pauses after the question so viewers can guess.
 - Start each paragraph by naming its subject ("Gradient descent…"), not "It" or "This": the picture
   changes with every paragraph.
 - Do not say "in this video" or "we'll explore".
