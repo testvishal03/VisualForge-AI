@@ -9,6 +9,8 @@ export type CanvasElement = {
   type: 'box'|'arrow'|'bubble'|'pill'|'check'|'cross'|'stamp'|'text'|'headline'|'bracket'|'ring'|'bar'|'icon'|'mover'|'line'
     |'plot'|'points'|'curve'|'dot'|'segments'|'region'|'table'|'network'|'counter'|'tree'|'clusters'|'folds'|'grid'|'neuron'|'descent'|'rnn'|'attention'|'denoise'|'compare';
   id?: string; t: number; tOut?: number; tPulse?: number;
+  /** Moments the narration names this element: it glows so viewers know what is being talked about. */
+  tSpoken?: number[];
   x?: number; y?: number; w?: number; h?: number; r?: number; x1?: number; x2?: number;
   text?: string; sub?: string; label?: string; name?: string; icon?: string;
   color?: string; fill?: 'panel'|'tint'|'solid'|'none'; size?: string|number; align?: 'left'|'center'|'right'; side?: 'left'|'right';

@@ -78,6 +78,15 @@ class ClarityTests(unittest.TestCase):
         issues, _ = clarity.review(scenes('Networks learn in small steps.', text, 'That is the whole recap.'))
         self.assertTrue(any('New ideas with no example' in m for m in messages(issues)), messages(issues))
 
+    def test_terms_taught_with_a_visual_should_be_on_screen(self):
+        spec = {'elements': [{'type': 'box', 'text': 'Step size', 'x': 1, 'y': 1}, {'type': 'table', 'rows': [['Epoch', 'Loss']]}]}
+        self.assertEqual(clarity.canvas_text(spec), 'Step size · Epoch · Loss')
+        issues, _ = clarity.review(scenes('The learning rate is how big each step is, like a footstep.'), shown=[clarity.canvas_text(spec)])
+        self.assertIn('"learning rate" is introduced here, but nothing on screen is labelled with it', messages(issues)[0])
+        issues, _ = clarity.review(scenes('An epoch is one pass over all the data.'), shown=[clarity.canvas_text(spec)])
+        self.assertEqual(issues, [])
+        self.assertEqual(clarity.review(scenes('The learning rate is how big each step is.'), shown=[None])[0], [], 'no hand-designed visual')
+
     def test_script_check_reports_clarity(self):
         from backend.services.script_check import check
         text = ('Models learn by adjusting weights during training on many examples. They start out making poor guesses. '

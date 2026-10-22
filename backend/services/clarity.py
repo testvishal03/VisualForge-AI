@@ -111,11 +111,28 @@ def _shown(term):
     return term if term.isupper() else f'"{term}"'
 
 
-def review(scenes, topic='', known=()):
+def canvas_text(spec):
+    """Every word shown on a hand-designed visual (labels, table cells, axis names), for matching terms."""
+    found = []
+    def walk(value, key=''):
+        if isinstance(value, str) and key not in ('type', 'id', 'color', 'fill', 'size', 'align', 'side', 'plot', 'from', 'to', 'icon', 'activation', 'direction', 'winner'):
+            found.append(value)
+        elif isinstance(value, dict):
+            for k, v in value.items():
+                walk(v, k)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v, key)
+    walk((spec or {}).get('elements') or [])
+    return ' · '.join(found)
+
+
+def review(scenes, topic='', known=(), shown=None):
     """Clarity findings for scenes given as lists of sentences (scene 1 first).
 
     `topic` is the episode's subject, which the opening scene introduces; `known` are terms earlier
-    episodes of the series already taught. Returns (issues, summary)."""
+    episodes of the series already taught; `shown` holds, per scene, the text on its hand-designed
+    visual (None for scenes without one). Returns (issues, summary)."""
     known = {k.casefold() for k in known}
     first_use, first_definition, new_in = {}, {}, {}   # term -> (scene, sentence)
     # "Linear Regression" introduces "regression" too.
@@ -167,6 +184,13 @@ def review(scenes, topic='', known=()):
             size = len(sentence.split())
             if HARD_SENTENCE < size <= LONG_SENTENCE:
                 issues.append(_issue('info', f'{size}-word sentence: hard to follow by ear. Split it in two.', number, sentence))
+    # A term taught in a scene with a hand-designed visual should be on screen: viewers hear it and look for it.
+    for term in first_use:
+        number, sentence = first_definition.get(term) or first_use[term]
+        text = shown[number - 1] if shown and number <= len(shown) else None
+        if text is not None and not (re.search(rf'{term}s?', text) if term.isupper() else MENTIONS[term].search(text)):
+            issues.append(_issue('info', f'{_shown(term)} is introduced here, but nothing on screen is labelled with it. '
+                                         'Add a label so viewers can see what is being described.', number, sentence))
     explained = [t for t, (number, _) in first_use.items()
                  if t in first_definition and first_definition[t][0] <= number + 1 or number == 1 and t in topic_terms]
     order = {'warning': 0, 'info': 1}
@@ -204,7 +228,8 @@ def for_project(store, workspace, project):
     if key not in _REVIEWS:
         if len(_REVIEWS) >= 64:
             _REVIEWS.pop(next(iter(_REVIEWS)))
-        issues, summary = review([sentences(s['narration']) for s in document.get('scenes', [])],
-                                 document.get('topic') or project.get('topic') or '', known)
+        scenes = document.get('scenes', [])
+        issues, summary = review([sentences(s['narration']) for s in scenes], document.get('topic') or project.get('topic') or '', known,
+                                 [canvas_text(s['visual']['canvas']) if s.get('visual', {}).get('canvas') else None for s in scenes])
         _REVIEWS[key] = {'issues': issues, **summary, 'series_terms': len(known)}
     return _REVIEWS[key]

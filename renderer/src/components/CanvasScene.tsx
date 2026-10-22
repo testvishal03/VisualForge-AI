@@ -547,8 +547,10 @@ export function CanvasArt({elements: given, t, previous}: {elements: CanvasEleme
       const p = carried(e) ? 1 : reveal(t, e.t, e.type === 'stamp' ? .4 : e.type === 'arrow' || e.type === 'line' ? .6 : .5);
       const out = (e.tOut === undefined ? 1 : 1 - reveal(t, e.tOut, .4))*(e.tDim === undefined ? 1 : 1 - .65*reveal(t, e.tDim, .5));
       if (p <= 0 || out <= 0) return null;
-      const glow = e.tPulse === undefined ? 0 : Math.max(0, 1 - Math.abs(t - e.tPulse - .4)/.6);
-      return <g key={i} opacity={out} style={glow ? {filter: `drop-shadow(0 0 ${18*glow}px ${color(e.color)})`} : undefined}>
+      const glow = Math.max(0, ...[e.tPulse, ...(e.tSpoken ?? [])].filter(m => m !== undefined).map(m => 1 - Math.abs(t - m! - .4)/.6));
+      // A glow plus a small pop around the element's own centre: readable on a phone, not just on a monitor.
+      return <g key={i} opacity={out} style={glow ? {filter: `drop-shadow(0 0 ${26*glow}px ${color(e.color)})`, transform: `scale(${1 + .06*glow})`,
+        transformBox: 'fill-box', transformOrigin: 'center'} : undefined}>
         <Element e={e} p={p} t={t} byId={byId}/>
       </g>;
     })}
