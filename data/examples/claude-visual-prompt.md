@@ -39,8 +39,10 @@ After EVERY paragraph, add a fenced block that designs that scene's 2D animation
 Design a different picture for every scene, the way a motion designer would: a fan-out of risks, a
 pipeline, a cycle, a before/after, a chat exchange, a "BLOCKED" stamp, a packet travelling between
 boxes. Never reuse the same arrangement twice in a row. Use short on-screen labels of 1–5 words that
-summarise the idea (they do not have to quote the narration). Every element appears when its sentence
-is spoken, so build the picture up step by step.
+summarise the idea. Every element appears when its sentence is spoken, so build the picture up step by step.
+Label the things the narration talks about with the words it uses ("Learning rate", "Agent", "Test data"):
+a labelled element glows each time the narrator says its name, so viewers always know what is meant.
+Give every new term a scene teaches its own label on screen.
 
 Canvas: 1920 x 1080 pixels, origin top-left. Keep everything between x 80–1840 and y 140–930
 (the caption bar sits below y 950; the top 120 px hold the title tag).

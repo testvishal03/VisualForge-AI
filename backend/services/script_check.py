@@ -249,7 +249,9 @@ def check(text, title=None, known=()):
             for note in title_notes(title):
                 issues.append(_issue('info', f'Title "{title}" {note}.'))
     from backend.services.clarity import review as clarity
-    found, summary = clarity([sentences(scene.narration) for scene in video.scenes], title or '', known)
+    from backend.services.clarity import canvas_text
+    shown = [canvas_text(spec) if spec else None for spec in specs] + [None] * len(video.scenes)
+    found, summary = clarity([sentences(scene.narration) for scene in video.scenes], title or '', known, shown[:len(video.scenes)])
     issues.extend(found)
     report['clarity'] = {**summary, 'series_terms': len(known)}
     order = {'error': 0, 'warning': 1, 'info': 2}

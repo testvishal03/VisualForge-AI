@@ -871,6 +871,58 @@ def _free_spot(row, box, rows):
     return None
 
 
+# Labels worth pointing at when the narrator says them. Headlines, quotes (bubbles), stamps and moving
+# packets already draw the eye on their own; a title-size text is the scene's heading.
+SPOKEN_FIELDS = {'box': ('text', 'sub'), 'pill': ('text',), 'ring': ('text',), 'bar': ('text',), 'arrow': ('label',),
+                 'bracket': ('label',), 'text': ('text',), 'icon': ('name',)}
+FILLER = set('a an the of to in on for and or with by is are be its it this that from as at your you'.split())
+SPOKEN_GAP = 2.5        # seconds between two glows of one element
+SPOKEN_LIMIT = 3        # glows per element per scene
+SPOKEN_SETTLE = 1.0     # an element that has just appeared is already being looked at
+
+
+def _key_words(label):
+    """The words a narrator would say to mean this label ("Learning rate" -> learning, rate), or None."""
+    words = [w for w in (re.sub(r'\W', '', w).casefold() for w in re.split(r'[\s/-]+', label)) if w and w not in FILLER]
+    return words if 1 <= len(words) <= 3 and not all(w.isdigit() for w in words) else None
+
+
+def _said(spoken, key):
+    """Indexes in the spoken words where `key` is said, allowing a plural or possessive ending."""
+    def same(heard, word):
+        return heard == word or heard.startswith(word) and heard[len(word):] in ('s', 'es')
+    return [i for i in range(len(spoken) - len(key) + 1) if all(same(spoken[i + j], word) for j, word in enumerate(key))]
+
+
+def spoken_highlights(elements, beats):
+    """Times at which each visible element is named in the narration: the moments to make it glow.
+
+    One spoken moment that names more than two elements is ambiguous ("input" with three input
+    boxes), so none of them glow for it."""
+    words = [w for beat in beats for w in beat.get('words') or []]
+    spoken = [re.sub(r'\W', '', w['text']).casefold() for w in words]
+    moments = {}   # word index -> elements named there
+    for row in elements:
+        for field in SPOKEN_FIELDS.get(row['type'], ()):
+            key = isinstance(row.get(field), str) and _key_words(row[field])
+            if not key or row['type'] == 'text' and row.get('size') == 'title':
+                continue
+            for i in _said(spoken, key):
+                start = words[i]['start']
+                if start >= row['t'] + SPOKEN_SETTLE and start < row.get('tOut', math.inf) - .3:
+                    moments.setdefault(i, []).append(row)
+    for i, named in sorted(moments.items()):
+        named = list({id(r): r for r in named}.values())
+        if len(named) > 2:
+            continue
+        for row in named:
+            times = row.setdefault('tSpoken', [])
+            start = round(max(0, words[i]['start'] - .2), 3)
+            if len(times) < SPOKEN_LIMIT and (not times or start - times[-1] >= SPOKEN_GAP) and abs(start - row.get('tPulse', -99)) >= SPOKEN_GAP:
+                times.append(start)
+    return elements
+
+
 def timed(spec, beats):
     """Replace sentence cues with seconds from the scene start, landing on spoken words when named."""
     def moment(at, delay, word=None):
@@ -908,7 +960,7 @@ def timed(spec, beats):
         if 'dim' in row:
             timed_row['tDim'] = moment(row['dim']['at'], row['dim']['delay'])
         elements.append(timed_row)
-    result = {'elements': elements}
+    result = {'elements': spoken_highlights(elements, beats)}
     if spec.get('camera'):
         result['camera'] = [{'t': moment(m['at'], m['delay']), 'x': m['x'], 'y': m['y'], 'zoom': m['zoom'], 'dur': m['dur']} for m in spec['camera']]
     return result

@@ -83,6 +83,25 @@ class TimingTests(unittest.TestCase):
         self.assertGreater(times[2], 2.0)
         self.assertNotIn('at', result['elements'][0])
 
+    def test_elements_glow_when_the_narration_names_them(self):
+        def beat(text, start):
+            words = [{'text': w, 'start': start + i * .5, 'end': start + i * .5 + .4} for i, w in enumerate(text.split())]
+            return {'text': text, 'start': start, 'end': start + len(words) * .5, 'words': words}
+        beats = [beat('Every model has a learning rate and many inputs.', 0), beat('The learning rate sets the step size.', 5),
+                 beat('Small learning rates crawl, so each input waits.', 9), beat('Then the learning rate settles.', 13)]
+        sentences = [b['text'] for b in beats]
+        spec = {'elements': [{'type': 'box', 'id': 'rate', 'x': 500, 'y': 500, 'text': 'Learning rate'},
+                             {'type': 'box', 'x': 1300, 'y': 300, 'text': 'Step size', 'at': 2},
+                             *[{'type': 'pill', 'x': 300 + 300 * i, 'y': 800, 'text': 'Input'} for i in range(3)],
+                             {'type': 'headline', 'text': 'Learning rate'}]}
+        rows = timed(validate(spec, sentences), beats)['elements']
+        rate, step, *inputs, headline = rows
+        # Named 2 s after it appeared, then in sentences 1 and 2 ("rates" counts); at most three glows a scene.
+        self.assertEqual(rate['tSpoken'], [1.8, 5.3, 9.3])
+        self.assertNotIn('tSpoken', step, 'named in sentence 1, before it is on screen')
+        self.assertTrue(all('tSpoken' not in row for row in inputs), 'three "input" pills: ambiguous')
+        self.assertNotIn('tSpoken', headline)
+
 
 class ExampleTests(unittest.TestCase):
     def test_the_bundled_example_is_valid_for_every_scene(self):
