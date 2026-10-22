@@ -401,15 +401,63 @@ let youtubeProject=null,youtubeTimer=null,youtubePlaylists=null,youtubeEditing=n
 const toUtc=local=>local?new Date(local).toISOString().replace(/\.\d{3}Z$/,'Z'):null;
 const toLocal=utc=>{if(!utc)return '';const d=new Date(utc),pad=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;};
 const whenText=utc=>new Date(utc).toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-/** Visibility picker: "scheduled" reveals the date input and defaults it to tomorrow at this hour. */
-function scheduleToggle(select,row,input){
-  select.onchange=()=>{row.hidden=select.value!=='scheduled';if(!row.hidden&&!input.value){const d=new Date(Date.now()+864e5);d.setMinutes(0,0,0);input.value=toLocal(d.toISOString());}};
-  select.onchange();
+/**
+ * Visibility as in YouTube Studio: "Save or publish" (private, unlisted or public) or "Schedule" (private
+ * until a date and time, then public). The two choices are separate cards; the inactive one is dimmed but stays usable.
+ */
+function visibilityPicker(prefix,onChange){
+  const radios=name=>[...document.querySelectorAll(`input[name="${prefix}-${name}"]`)];
+  const date=$(`${prefix}-date`),time=$(`${prefix}-time`);
+  const scheduled=()=>radios('mode').find(r=>r.checked)?.value==='schedule';
+  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'your local time';
+  for(const span of document.querySelectorAll(`.${prefix}-tz`))span.textContent=zone;
+  const sync=()=>{
+    const later=scheduled();
+    $(`${prefix}-mode-now`).classList.toggle('is-active',!later);$(`${prefix}-mode-later`).classList.toggle('is-active',later);
+    if(later&&!date.value){
+      // Like YouTube Studio: tomorrow, on the next whole hour.
+      const d=new Date(Date.now()+864e5);d.setMinutes(0,0,0);d.setHours(d.getHours()+1);
+      [date.value,time.value]=toLocal(d.toISOString()).split('T');
+    }
+    onChange?.();
+  };
+  // Choosing a visibility selects "Save or publish"; touching the date or time selects "Schedule".
+  const choose=index=>()=>{radios('mode')[index].checked=true;sync();};
+  for(const r of radios('mode'))r.onchange=sync;
+  for(const r of radios('vis'))r.onchange=choose(0);
+  for(const input of [date,time])input.onfocus=input.onclick=input.oninput=input.onchange=choose(1);
+  sync();
+  return {
+    scheduled,
+    value(){
+      if(!scheduled())return {privacy:radios('vis').find(r=>r.checked)?.value||'public',publish_at:null};
+      if(!date.value||!time.value)throw new Error('Choose the date and time to publish.');
+      const when=new Date(`${date.value}T${time.value}`);
+      if(when.getTime()<Date.now()+15*60*1000)throw new Error('Schedule the video at least 15 minutes from now.');
+      return {privacy:'private',publish_at:toUtc(`${date.value}T${time.value}`)};
+    },
+    set(privacy,publishAt){
+      const later=privacy==='private'&&!!publishAt;
+      radios('mode')[later?1:0].checked=true;
+      for(const r of radios('vis'))r.checked=r.value===(later?'public':privacy);
+      [date.value,time.value]=later?toLocal(publishAt).split('T'):['',''];
+      sync();
+    },
+    text(){
+      if(scheduled())return date.value&&time.value?`Scheduled: public on ${whenText(toUtc(`${date.value}T${time.value}`))}`:'Scheduled: choose a date and time';
+      const v=radios('vis').find(r=>r.checked)?.value||'public';
+      return {public:'Public: everyone can watch',unlisted:'Unlisted: anyone with the link',private:'Private: only you'}[v];
+    },
+  };
 }
-scheduleToggle($('yt-privacy'),$('yt-schedule-row'),$('yt-publish-at'));
-{const toggle=$('yt-privacy').onchange;$('yt-privacy').onchange=()=>{toggle();$('yt-public-note').hidden=$('yt-privacy').value!=='public';};$('yt-privacy').onchange();}
-scheduleToggle($('yt-edit-privacy'),$('yt-edit-schedule-row'),$('yt-edit-publish-at'));
-const visibility=(select,input)=>select.value==='scheduled'?{privacy:'private',publish_at:toUtc(input.value)}:{privacy:select.value,publish_at:null};
+let uploadVisibility=null;
+uploadVisibility=visibilityPicker('yt',()=>{
+  // The API-audit caveat matters whenever the video is meant to end up public.
+  $('yt-public-note').hidden=!(uploadVisibility?.scheduled()||document.querySelector('input[name="yt-vis"]:checked')?.value==='public');
+  $('yt-summary-visibility').textContent=uploadVisibility?uploadVisibility.text():'';
+});
+uploadVisibility.set('public',null);
+const editVisibility=visibilityPicker('yt-edit');
 
 /** Playlist choice: the workspace's own playlist if it exists, any existing playlist, a new one, or none. */
 async function loadPlaylists(project){
@@ -519,14 +567,13 @@ async function openEdit(item){
   $('yt-edit-heading').textContent=`Edit ${item.kind.toLowerCase()} on YouTube`;
   $('yt-edit-title').value=info.title;$('yt-edit-description').value=info.description;$('yt-edit-tags').value=(info.tags||[]).join(', ');
   const scheduled=info.privacy==='private'&&info.publish_at;
-  $('yt-edit-privacy').value=scheduled?'scheduled':info.privacy;$('yt-edit-publish-at').value=scheduled?toLocal(info.publish_at):'';
-  $('yt-edit-privacy').onchange();$('yt-edit-note').textContent='';
+  editVisibility.set(info.privacy,scheduled?info.publish_at:null);$('yt-edit-note').textContent='';
   $('yt-edit').hidden=false;$('yt-edit').scrollIntoView({behavior:'smooth',block:'center'});
 }
 $('yt-edit-cancel').onclick=()=>{$('yt-edit').hidden=true;youtubeEditing=null;};
 $('yt-edit').onsubmit=e=>{e.preventDefault();guarded(async()=>{
   const tags=$('yt-edit-tags').value.split(',').map(t=>t.trim()).filter(Boolean);
-  const r=await api(`/api/projects/${youtubeProject.id}/youtube/${youtubeEditing}/update`,{title:$('yt-edit-title').value,description:$('yt-edit-description').value,tags,...visibility($('yt-edit-privacy'),$('yt-edit-publish-at'))});
+  const r=await api(`/api/projects/${youtubeProject.id}/youtube/${youtubeEditing}/update`,{title:$('yt-edit-title').value,description:$('yt-edit-description').value,tags,...editVisibility.value()});
   renderUploaded(r.uploaded);$('yt-edit').hidden=true;youtubeEditing=null;
 });};
 $('yt-refresh').onclick=()=>guarded(async()=>{
@@ -541,7 +588,6 @@ function youtubeCounts(){
   $('yt-description-count').textContent=`${d}/5000`;
 }
 $('yt-title').oninput=youtubeCounts;$('yt-description').oninput=youtubeCounts;
-$('yt-tz').textContent=`(${Intl.DateTimeFormat().resolvedOptions().timeZone||'your local time'})`;
 function renderYouTube(project,kit){
   $('publish-youtube').hidden=false;
   const titles=(kit.titles||[]).map(t=>t.text);if(!titles.length)titles.push(state.doc?.title||project.topic);
@@ -579,8 +625,7 @@ $('yt-connect-btn').onclick=()=>guarded(async()=>{
 });
 $('yt-disconnect').onclick=()=>guarded(async()=>{if(!confirm('Disconnect this YouTube channel from VisualForge?'))return;await api('/api/youtube/disconnect',{});youtubePlaylists=null;await loadYouTube(youtubeProject);});
 $('yt-upload').onclick=()=>guarded(async()=>{
-  const p=youtubeProject,choice=$('yt-playlist-choice').value,v=visibility($('yt-privacy'),$('yt-publish-at'));
-  if($('yt-privacy').value==='scheduled'&&!v.publish_at)throw new Error('Choose the date and time to publish.');
+  const p=youtubeProject,choice=$('yt-playlist-choice').value,v=uploadVisibility.value();
   const title=$('yt-title').value.trim(),description=$('yt-description').value.trim();
   if(!title)throw new Error('Write a title for the video.');
   if(!description)throw new Error('The description is empty.');
