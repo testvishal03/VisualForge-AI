@@ -132,10 +132,11 @@ def _explainer_note(kind):
     return 'illustrative'
 
 
-def check(text, title=None, known=()):
+def check(text, title=None, known=(), palette=None):
     """Findings for a pasted script: counts, issues (error / warning / info) and planned animations.
 
-    `known` are terms the series' earlier episodes already used (see clarity.taught)."""
+    `known` are terms the series' earlier episodes already used (see clarity.taught); `palette` is the
+    series' colour per idea (see color_key.series_palette), or None when the colour key is off."""
     from backend.services.page_script import looks_like_markdown, page_to_script
     issues, converted = [], False
     from backend.services.canvas import CanvasError, extract, validate as validate_canvas
@@ -249,6 +250,12 @@ def check(text, title=None, known=()):
             for note in title_notes(title):
                 issues.append(_issue('info', f'Title "{title}" {note}.'))
     from backend.services.clarity import review as clarity
+    if palette is not None:
+        # Colours are matched to the rest of the series when the project is made; say what will change.
+        from backend.services.color_key import harmonize
+        _, notes = harmonize({'scenes': [{'uid': str(n), 'visual': {'canvas': spec}} for n, spec in enumerate(specs, 1)]}, palette)
+        if notes:
+            report['color_fixes'] = notes
     from backend.services.clarity import canvas_text
     shown = [canvas_text(spec) if spec else None for spec in specs] + [None] * len(video.scenes)
     found, summary = clarity([sentences(scene.narration) for scene in video.scenes], title or '', known, shown[:len(video.scenes)])

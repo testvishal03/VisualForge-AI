@@ -57,7 +57,9 @@ Every element has:
 
 Colours (by meaning): "yellow" = the AI model / main idea, "cyan" = input / user / data, "pink" =
 output, "green" = good / safe / correct, "red" = risk / error / blocked, "muted" = neutral, plus
-"purple", "orange", "white", "line" (dim grey).
+"purple", "orange", "white", "line" (dim grey). Keep these meanings in every scene: the video shows a
+small colour key that tells viewers what each colour stands for. Give one idea one colour for the whole
+video (the model is always yellow, the data always cyan); the series keeps each idea's colour too.
 
 Element types:
 - box: {"x","y" (centre), "w","h" optional, "text", "sub" (small second line), "color", "fill": "panel"|"tint"|"solid"|"none", "icon": a concept word like "database", "calendar", "search"}
