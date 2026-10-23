@@ -386,3 +386,11 @@ body.theme-dark dialog {
 @media (max-width:700px){.yt-mode{grid-template-columns:minmax(0,1fr)}.yt-mode-body{margin-left:0}.yt-when{grid-template-columns:minmax(0,1fr)}}
 #yt-done{margin-top:18px;border:1px solid var(--line);border-radius:12px;padding:12px 18px}
 body.theme-dark #yt-done{border-color:#1e2b3c}
+.yt-retention{flex-basis:100%;margin:6px 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fbfcfb}
+.yt-retention h5{margin:12px 0 4px;font-size:13px}
+.yt-retention-chart{width:100%;max-width:640px;height:auto;display:block;margin-top:8px;background:var(--paper);border-radius:8px}
+.yt-curve{fill:none;stroke:var(--accent);stroke-width:2.5}
+.yt-scene-line{stroke:var(--line);stroke-width:1}
+.yt-band.leave{fill:rgba(196,71,58,.18)}.yt-band.rewind{fill:rgba(217,160,63,.25)}
+.yt-retention-list{margin:0;padding-left:18px;font-size:13px;line-height:1.5}
+body.theme-dark .yt-retention{background:#0d151e;border-color:#1e2b3c}

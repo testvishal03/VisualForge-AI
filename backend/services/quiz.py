@@ -11,8 +11,21 @@ from backend.services.clarity import mentions, review
 from backend.services.reminders import meaning
 
 
+_BUILT = {}
+
+
 def build(document):
-    """{'question', 'options', 'answer', 'text'} for the outro, or None."""
+    """{'question', 'options', 'answer', 'text'} for the outro, or None (kept per document)."""
+    from backend.services.run_state import fingerprint
+    key = fingerprint(document)
+    if key not in _BUILT:
+        if len(_BUILT) >= 64:
+            _BUILT.pop(next(iter(_BUILT)))
+        _BUILT[key] = _build(document)
+    return _BUILT[key] and dict(_BUILT[key], options=list(_BUILT[key]['options']))
+
+
+def _build(document):
     from backend.services.director import sentences
     scenes = [sentences(s.get('narration') or '') for s in document.get('scenes') or []]
     topic = document.get('topic') or document.get('title') or ''
