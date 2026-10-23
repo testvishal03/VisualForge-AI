@@ -27,6 +27,32 @@ function scheduleScriptCheck(){
     catch{if(seq===scriptCheckSeq)$('script-check').hidden=true;}
   },700);
 }
+/** Problems an AI chat should fix: errors, warnings and clarity notes, minus those fixed here with one click. */
+function fixableIssues(r){
+  return r.issues.filter(i=>!i.fix&&(i.level==='error'||i.level==='warning'||i.message.startsWith('Clarity: ')));
+}
+/** A follow-up prompt that fixes only the listed problems and returns the whole script in the same format. */
+function fixPrompt(issues,script){
+  const byScene=new Map();
+  for(const i of issues){const key=i.scene||0;if(!byScene.has(key))byScene.set(key,[]);byScene.get(key).push(i);}
+  const lines=['Revise the video script below. Fix ONLY the problems listed here and keep everything else exactly as it is:',
+    'the same paragraphs in the same order, every ```visual block, and the ```publish block (unless a problem below is about them).',''];
+  for(const [scene,list] of [...byScene].sort((a,b)=>a[0]-b[0])){
+    // With visual blocks every paragraph is one scene; plain scripts may join short paragraphs.
+    lines.push(!scene?'Whole script:':script.includes('```visual')?`Scene ${scene} (paragraph ${scene}):`:`Scene ${scene}:`);
+    for(const i of list){
+      lines.push(`- ${i.message.replace(/^Clarity: /,'')}`);
+      if(i.excerpt)lines.push(`  The sentence: "${i.excerpt}"`);
+    }
+    lines.push('');
+  }
+  lines.push('How to fix clarity problems: explain a term in the sentence where it is first spoken ("A label is the right answer for one example."),',
+    'give new ideas a concrete example with real numbers or an everyday comparison, keep sentences under 25 words, start each paragraph by',
+    'naming its subject, and give every new term a label in that scene\'s visual block. Keep the narration natural and the same length.','',
+    'Output the whole revised script in the same format (each paragraph followed by its ```visual block, then the ```publish block),',
+    'with no comments before or after it.','','Current script:','',script.trim());
+  return lines.join('\n');
+}
 function renderScriptCheck(r){
   const box=$('script-check');box.replaceChildren();box.hidden=false;
   const counts=['error','warning'].map(l=>r.issues.filter(i=>i.level===l).length);
@@ -69,6 +95,18 @@ function renderScriptCheck(r){
     const all=element('button',`Apply all ${fixes.length} fixes`,'secondary check-fix');
     all.type='button';all.onclick=()=>applyScriptFixes(fixes);
     box.append(all);
+  }
+  const askable=fixableIssues(r);
+  if(askable.length){
+    // One click: a follow-up prompt for any AI chat that fixes exactly these problems and nothing else.
+    const row=element('div',undefined,'check-ai-fix');
+    const copy=element('button',`Copy fix prompt for AI (${askable.length} problem${askable.length===1?'':'s'})`,'primary check-fix');copy.type='button';
+    const note=element('span','Paste it into Claude, ChatGPT or Gemini, then paste the answer back here.','helper');note.setAttribute('role','status');
+    copy.onclick=async()=>{
+      try{await navigator.clipboard.writeText(fixPrompt(askable,$('studio-script').value));note.textContent='Copied. Paste it into your AI chat, then paste its answer into the script box.';}
+      catch{note.textContent='Could not copy. Allow clipboard access for this page and try again.';}
+    };
+    row.append(copy,note);box.append(row);
   }
   const drawn=(r.highlights||[]).filter(h=>h.kind==='canvas'),others=(r.highlights||[]).filter(h=>h.kind!=='canvas');
   if(others.length)box.append(element('p','Animations: '+others.map(h=>`scene ${h.scene} ${h.label.toLowerCase()} (${h.note})`).join(' · '),'check-highlights'));
@@ -635,7 +673,8 @@ function renderYouTube(project,kit){
   $('yt-title-options').replaceChildren(...titles.map(t=>{const o=element('option');o.value=t;return o;}));
   // A project's first view fills the editable fields; later refreshes keep what the creator typed.
   if(fresh||!$('yt-title').value)$('yt-title').value=titles[0];
-  if(fresh||!$('yt-description').value)$('yt-description').value=kit.description||'';
+  if(fresh||!$('yt-description').value)$('yt-description').value=withLinks(kit.description||'',kit.links||[]);
+  $('yt-link-previous-row').hidden=!kit.previous_video;
   youtubeCounts();
   // What will be uploaded: thumbnail, which video, subtitles and each Short (chosen one by one).
   if($('yt-summary-thumb').getAttribute('src')!==kit.thumbnail_url)$('yt-summary-thumb').src=kit.thumbnail_url;
@@ -675,11 +714,35 @@ $('yt-upload').onclick=()=>guarded(async()=>{
   if(!confirm(`Upload "${title}" to YouTube (${shown})${extras?` with ${extras}`:''}${$('yt-notify').checked?'':', without notifying subscribers'}?`))return;
   await api(`/api/projects/${p.id}/youtube`,{title,description,...v,notify:$('yt-notify').checked,
     ...(choice==='new'?{new_playlist:$('yt-new-playlist').value}:choice?{playlist_id:choice}:{}),
-    captions:!$('yt-captions-row').hidden&&$('yt-captions').checked,shorts:$('yt-shorts-row').hidden?false:picks});
+    captions:!$('yt-captions-row').hidden&&$('yt-captions').checked,shorts:$('yt-shorts-row').hidden?false:picks,
+    link_previous:!$('yt-link-previous-row').hidden&&$('yt-link-previous').checked});
   youtubePlaylists=null;  // the new video may have created a playlist
   await loadYouTube(p);
 });
 
+/** The description with the series links after its opening paragraph (the search hook stays first). */
+function withLinks(text,links){
+  const missing=links.filter(l=>!text.includes(l.split(' ').pop()));
+  if(!missing.length)return text;
+  const cut=text.indexOf('\n\n'),block=missing.join('\n');
+  return cut<0?`${text.trim()}\n\n${block}\n`:`${text.slice(0,cut)}\n\n${block}${text.slice(cut)}`;
+}
+/** Plain checks of the YouTube basics: keyword early in title and description, length, chapters, tags, links. */
+function seoChecks(kit,topic){
+  const words=t=>(t||'').toLowerCase().match(/[a-z0-9]+/g)||[],stop=new Set(['a','an','the','and','of','vs','to','in','for','what','is','how']);
+  const key=words(topic).filter(w=>!stop.has(w)),has=text=>{const found=new Set(words(text));return key.length>0&&key.every(w=>found.has(w)||found.has(w+'s')||found.has(w.replace(/s$/,'')));};
+  const best=kit.titles?.[0]?.text||'',desc=kit.description||'',count=(desc.match(/\S+/g)||[]).length,tags=(desc.match(/(^|\s)#\w+/g)||[]).length;
+  return [
+    [has(best.slice(0,45)),`Best title has "${topic}" near the start${best?` (${best.length} characters${best.length>70?': long titles are cut off in search':''})`:''}`],
+    [has(desc.slice(0,160)),"The description's first two lines (what search shows) include the topic"],
+    [count>=200,`Description length: ${count} words${count<200?' (aim for 200+: say what viewers will learn)':''}`],
+    [(kit.chapters||0)>=3,kit.chapters>=3?`${kit.chapters} chapters (shown in search and on the progress bar)`:'No chapters: YouTube needs 3+ chapters of 10 s or more'],
+    [desc.includes('Key terms:'),desc.includes('Key terms:')?'Key terms with times are listed':'No key terms: define terms as "X is…" in the script to list them'],
+    [tags>=1&&tags<=5,`${tags} hashtag${tags===1?'':'s'} (YouTube shows the first three above the title)`],
+    [(kit.tags||[]).length>=10,`${(kit.tags||[]).length} tags, ${kit.tags_chars??0}/500 characters`],
+    [(kit.links||[]).length>0,(kit.links||[]).length?`${kit.links.length} link${kit.links.length===1?'':'s'} added in the upload form (series, previous episode, subscribe)`:'No links yet: they appear once the channel is connected and earlier episodes are uploaded from the studio'],
+  ];
+}
 function renderSeo(kit){
   const box=$('publish-seo');box.hidden=!kit.titles?.length;
   if(box.hidden)return;
@@ -694,6 +757,13 @@ function renderSeo(kit){
   $('publish-tags').value=(kit.tags||[]).join(', ');
   // YouTube's own count: commas between tags and quotes around tags with spaces.
   $('publish-tags-note').textContent=`${(kit.tags||[]).length} tags, ${kit.tags_chars??$('publish-tags').value.length}/500 characters as YouTube counts them`;
+  const checks=seoChecks(kit,state.project?.topic||state.doc?.title||'');
+  let panel=$('publish-seo-checks');
+  if(!panel){panel=element('div',undefined,'seo-checks');panel.id='publish-seo-checks';box.append(panel);}
+  const passed=checks.filter(c=>c[0]).length;
+  panel.replaceChildren(element('h3',`SEO check · ${passed} of ${checks.length}`),
+    element('ul',undefined,'seo-check-list'));
+  for(const [ok,text] of checks)panel.lastChild.append(element('li',`${ok?'✓':'!'} ${text}`,ok?'is-ok':'is-todo'));
 }
 async function copyText(text,button){
   try{await navigator.clipboard.writeText(text);const label=button.textContent;button.textContent='Copied';setTimeout(()=>{button.textContent=label;},1500);}

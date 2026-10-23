@@ -304,3 +304,41 @@ class YouTubeTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SeriesLinkTests(unittest.TestCase):
+    def test_the_previous_episode_links_to_the_new_one(self):
+        class Stub:
+            def __init__(self, description):
+                self.description, self.updated = description, None
+            def videos(self, ids):
+                return {ids[0]: {'title': 'Ep 1', 'description': self.description, 'tags': ['ml'], 'privacy': 'public', 'publish_at': None}}
+            def update_video(self, *args):
+                self.updated = args
+        stub = Stub('About ML.\n\nNext in this series: Decision Trees\n\n#ML')
+        self.assertTrue(yt.link_previous(stub, 'old', 'https://youtu.be/new'))
+        self.assertEqual(stub.updated[2], 'About ML.\n\nNext in this series: Decision Trees https://youtu.be/new\n\n#ML')
+        self.assertEqual(stub.updated[3:5], (['ml'], 'public'), 'title, tags and visibility stay as they are')
+        linked = Stub(stub.updated[2])
+        self.assertFalse(yt.link_previous(linked, 'old', 'https://youtu.be/other'), 'an existing link is kept')
+        self.assertFalse(yt.link_previous(Stub('No next line.'), 'old', 'https://youtu.be/new'))
+
+    def test_series_links_come_from_real_uploads(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for pid, record in (('a' * 12, {'video_id': 'v1', 'url': 'https://youtu.be/v1', 'title': 'Ep 1', 'playlist_id': 'PL9'}),
+                                ('b' * 12, None), ('c' * 12, None)):
+                (root/'editor'/pid).mkdir(parents=True)
+                if record:
+                    (root/'editor'/pid/'youtube.json').write_text(json.dumps(record), encoding='utf-8')
+            (root/'data/youtube').mkdir(parents=True)
+            (root/'data/youtube/channel.json').write_text(json.dumps({'id': 'UC1', 'title': 'Mine'}), encoding='utf-8')
+            space = {'kind': 'series', 'episodes': ['a' * 12, 'b' * 12, 'c' * 12]}
+            jobs = type('Jobs', (), {'root': root, 'store': type('S', (), {'folder': lambda self, pid: root/'editor'/pid})(),
+                                     'workspaces': type('W', (), {'for_project': lambda self, pid: space})()})()
+            links = yt.series_links(jobs, {'id': 'c' * 12})
+            self.assertEqual(links, ['Watch the whole series: https://www.youtube.com/playlist?list=PL9',
+                                     'Previous episode: Ep 1 https://youtu.be/v1',
+                                     'Subscribe for the next lesson: https://www.youtube.com/channel/UC1?sub_confirmation=1'])
+            self.assertEqual(yt.previous_video(jobs, {'id': 'c' * 12}), 'v1')
+            self.assertIsNone(yt.previous_video(jobs, {'id': 'a' * 12}))
