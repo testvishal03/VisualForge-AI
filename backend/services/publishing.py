@@ -75,10 +75,51 @@ def hashtags(topic):
     return ' '.join('#' + t for t in [*dict.fromkeys(tags), 'Explained', 'Learning'])
 
 
+KEY_TERMS = 8
+DESCRIPTION_LIMIT = 5000
+
+
+def key_terms(scenes, style):
+    """[(seconds, "Term: meaning")]: each term the narration defines cleanly, at the moment it is said.
+
+    The meanings are the narration's own definition sentences, cut down (see reminders.meaning)."""
+    from backend.services.bookends import seconds as bookend_seconds
+    from backend.services.clarity import mentions
+    from backend.services.reminders import meaning
+    found, cursor = {}, bookend_seconds(style, 'intro')
+    for scene in scenes:
+        for beat in scene.get('beats') or []:
+            for term in mentions(beat['text']):
+                text = term not in found and meaning(term, beat['text'])
+                if text:
+                    found[term] = (cursor + beat['start'], f"{term if term.isupper() else term[:1].upper() + term[1:]}: {text}")
+        cursor += scene_seconds(scene)
+    return sorted(found.values())[:KEY_TERMS]
+
+
+def fitted(lines, scenes, style, parts):
+    """The description lines with a "Key terms" list after the chapters (single videos only), when the
+    result still fits YouTube's 5000 characters."""
+    terms = [] if parts else key_terms(scenes, style)
+    if not terms:
+        return lines
+    block = ['', 'Key terms:', *[f'{stamp(start)} {text}' for start, text in terms]]
+    at = next((i for i, line in enumerate(lines) if line == 'Chapters:'), None)
+    end = len(lines) if at is None else next((i for i in range(at + 1, len(lines)) if not lines[i]), len(lines))
+    if at is None:
+        end = next((i for i, line in enumerate(lines) if line.startswith('#')), len(lines)) - 1
+    longer = lines[:end] + block + lines[end:]
+    return longer if len('\n'.join(longer)) + 1 <= DESCRIPTION_LIMIT else lines
+
+
 def description(title, topic, scenes, style, parts=None, seo=None):
     """Plain-text description; `parts` overrides scene sections (chapter videos). With `seo` (written
     alongside the script), its description and hashtags lead, followed by the measured chapters."""
-    rows, total = sections(parts or [(s['headline'], scene_seconds(s)) for s in scenes], style)
+    # Chapters follow the episode's parts (the "you are here" bar) when it has them: a few named
+    # chapters read better than one per scene titled with the scene's first words.
+    named = [(p['title'], sum(scene_seconds(s) for s in scenes if p['from'] <= s.get('id', 0) <= p['to'])) for p in style.get('sections') or []]
+    rows, total = sections(parts or (named if named and all(seconds for _, seconds in named) else None)
+                           or [(s['headline'], scene_seconds(s)) for s in scenes], style)
     marks = chapters(rows)
     points = [s for s in scenes if s.get('headline')][:8]
     voice = VOICES.get(style.get('voice', DEFAULT_VOICE), (style.get('voice', 'Kokoro'),))[0]
@@ -90,6 +131,7 @@ def description(title, topic, scenes, style, parts=None, seo=None):
             lines += ['', f"Next in this series: {style['nextTopic']}"]
         tags = ' '.join('#' + h for h in seo.get('hashtags') or []) or hashtags(topic)
         lines += ['', tags, '', f'Narration is AI-generated (Kokoro "{voice}" voice). Please check facts against reliable sources.']
+        lines = fitted(lines, scenes, style, parts)
         return '\n'.join(lines) + '\n', {'seconds': round(total, 3), 'chapters': len(marks) if marks else 0,
                                         'chapters_note': None if marks else 'YouTube needs 3+ chapters of 10s+; this video is too short for chapter markers.'}
     lines = [title, '', first_sentence(scenes[0]['narration']) if scenes else topic, '', 'In this video:']
@@ -100,13 +142,17 @@ def description(title, topic, scenes, style, parts=None, seo=None):
         lines += [f"• {s['headline']}" + (f" - {s['body']}" if s.get('body') and s['body'].casefold() != s['headline'].casefold() else '') for s in points]
     if marks:
         lines += ['', 'Chapters:', *[f'{stamp(start)} {name}' for start, name in marks]]
-    if scenes and scenes[-1].get('body'):
+    # Only a recap makes a takeaway; a closing teaser ("But here's the problem.") does not.
+    from backend.services.sections import ROLES
+    recap = ROLES[0][1]
+    if scenes and scenes[-1].get('body') and recap.search(f"{scenes[-1].get('headline', '')} {scenes[-1].get('narration', '')[:200]}"):
         lines += ['', f"Key takeaway: {scenes[-1]['body']}"]
     if style.get('nextTopic'):
         lines += ['', f"Next in this series: {style['nextTopic']}"]
     lines += ['', hashtags(topic), '',
               f'Narration is AI-generated (Kokoro "{voice}" voice). Diagrams are illustrative. '
               'Please check facts against reliable sources.']
+    lines = fitted(lines, scenes, style, parts)
     return '\n'.join(lines) + '\n', {'seconds': round(total, 3), 'chapters': len(marks) if marks else 0,
                                     'chapters_note': None if marks else 'YouTube needs 3+ chapters of 10s+; this video is too short for chapter markers.'}
 
