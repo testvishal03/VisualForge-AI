@@ -30,6 +30,15 @@ API = 'https://www.googleapis.com/youtube/v3'
 UPLOAD = 'https://www.googleapis.com/upload/youtube/v3'
 # Manage the channel's videos and playlists; force-ssl is what YouTube requires to read and reply to comments.
 ANALYTICS = 'https://youtubeanalytics.googleapis.com/v2/reports'
+# A comment that asks or signals confusion: answer it, or add it to the viewer questions for the next script.
+CONFUSED = re.compile(r"\b(?:confus\w*|(?:do ?n[o']?t|didn'?t|did not|can'?t|cannot) (?:understand|get it|follow)|lost me|i'?m lost|"
+                      r"not clear|unclear|(?:can|could) you (?:please )?explain|explain (?:again|more|slowly)|"
+                      r"what (?:is|are|does|do|exactly)|why (?:is|does|do|did)|how (?:does|do|is|did)|difference between|"
+                      r"please explain|^explain\b|sama?jh? ?(?:nahi|nhi|na)\b|(?:nahi|nhi) sama?jh)", re.I)
+
+
+def confused(text):
+    return bool(CONFUSED.search(text or ''))
 COMMENTS_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl'
 # Read-only YouTube Analytics: where viewers leave or rewind (the "YouTube Analytics API" must be enabled).
 ANALYTICS_SCOPE = 'https://www.googleapis.com/auth/yt-analytics.readonly'
@@ -312,8 +321,10 @@ class YouTube:
             found.append({'id': item['snippet']['topLevelComment']['id'], 'author': top.get('authorDisplayName', ''),
                           'text': top.get('textDisplay') or top.get('textOriginal', ''), 'likes': top.get('likeCount', 0),
                           'published': top.get('publishedAt'), 'replies': item['snippet'].get('totalReplyCount', 0),
-                          'answered': any((r.get('authorChannelId') or {}).get('value') == channel for r in replies) if channel else False})
-        return found
+                          'answered': any((r.get('authorChannelId') or {}).get('value') == channel for r in replies) if channel else False,
+                          'confused': confused(top.get('textDisplay') or top.get('textOriginal', ''))})
+        # Confused viewers first: they are the comments that improve the next episode.
+        return sorted(found, key=lambda c: not c['confused'])
 
     def reply(self, comment_id, text):
         """Answer a comment as the channel."""
@@ -436,21 +447,21 @@ class Uploads:
                 self.step('Setting the thumbnail', share + 2)
                 try:
                     self.youtube.thumbnail(video['id'], plan['thumbnail'])
-                except YouTubeError as exc:
+                except Exception as exc:  # noted; the rest of the upload continues
                     record['notes'].append(f'Thumbnail not set ({exc}). Custom thumbnails need a phone-verified channel; upload it in YouTube Studio.')
             if plan.get('captions'):
                 self.step('Adding subtitles', share + 3)
                 try:
                     self.youtube.captions(video['id'], plan['captions'])
                     record['captions'] = True
-                except YouTubeError as exc:
+                except Exception as exc:  # noted; the rest of the upload continues
                     record['notes'].append(f'Subtitles not added ({exc}); upload captions.srt in YouTube Studio, Subtitles.')
             if plan.get('playlist_id') or plan.get('playlist'):
                 self.step('Adding to the playlist', share + 5)
                 try:
                     record['playlist_id'] = plan.get('playlist_id') or self.youtube.playlist(plan['playlist'])
                     self.youtube.add_to_playlist(record['playlist_id'], video['id'])
-                except YouTubeError as exc:
+                except Exception as exc:  # noted; the rest of the upload continues
                     record['notes'].append(f'Not added to the playlist: {exc}')
             if plan.get('previous'):
                 # The previous episode's "Next in this series" line now links here.

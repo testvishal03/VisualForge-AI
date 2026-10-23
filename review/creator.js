@@ -571,11 +571,14 @@ async function loadComments(item,box){
   const {comments}=await api(`/api/projects/${youtubeProject.id}/youtube/${item.video_id}/comments`,{});
   box.replaceChildren();
   if(!comments.length){box.append(element('p','No comments yet.','helper'));return;}
+  const puzzled=comments.filter(c=>c.confused&&!c.answered).length;
+  if(puzzled)box.append(element('p',`${puzzled} comment${puzzled===1?' looks':'s look'} confused (shown first). Reply, or add ${puzzled===1?'it':'them'} to the viewer questions so the next episode answers ${puzzled===1?'it':'them'}.`,'yt-note'));
   for(const c of comments){
     const row=element('div',undefined,'yt-comment');
     const head=element('div',undefined,'yt-comment-head');
     head.append(element('strong',c.author),element('span',` ${new Date(c.published).toLocaleDateString()} · ${c.likes} likes${c.replies?` · ${c.replies} replies`:''}`,'helper'));
     if(c.answered)head.append(element('span','answered','yt-badge public'));
+    if(c.confused)head.append(element('span','confused','yt-badge confused'));
     row.append(head,element('p',c.text,'yt-comment-text'));
     const actions=element('div',undefined,'result-actions');
     const reply=element('button','Reply','text-button');reply.type='button';
@@ -584,7 +587,8 @@ async function loadComments(item,box){
       const w=state.spaces?.find(w=>w.id===youtubeProject.workspace?.id);if(!w)throw new Error('This video is not in a workspace.');
       // Kept for this episode's playlist topic; a video outside the playlist's topics gets a line for every episode.
       const topic=(w.topics||[]).find(t=>t.trim().toLowerCase()===(youtubeProject.topic||'').trim().toLowerCase())||null;
-      await api(`/api/workspaces/${w.id}/viewer-question`,{text:c.text,topic});
+      try{await api(`/api/workspaces/${w.id}/viewer-question`,{text:c.text,topic});}
+      catch(e){if(!/already in/i.test(e.message))throw e;keep.textContent='Already in viewer questions';keep.disabled=true;return;}
       keep.textContent='Added to viewer questions';keep.disabled=true;await loadSpaces();
     });
     reply.onclick=()=>{

@@ -87,6 +87,17 @@ class ClarityTests(unittest.TestCase):
         self.assertEqual(issues, [])
         self.assertEqual(clarity.review(scenes('The learning rate is how big each step is.'), shown=[None])[0], [], 'no hand-designed visual')
 
+    def test_spoken_numbers_should_be_on_screen(self):
+        self.assertEqual(clarity.unshown_numbers(['It misses by 75, 25 and 80 thousand.'], 'Errors · 75 · 80K'), [25])
+        self.assertEqual(clarity.unshown_numbers(['A 70 percent chance of rain, in 2026, with 2 umbrellas.'], 'Rain: 0.7'), [],
+                         '70 percent matches 0.7; years and small counts are not checked')
+        spec = {'elements': [{'type': 'counter', 'value': 42}, {'type': 'plot', 'xRange': [0, 10], 'yRange': [0, 100]}]}
+        self.assertEqual(clarity.unshown_numbers(['The answer is 42, between 0 and 100.'], clarity.canvas_text(spec)), [])
+        issues, _ = clarity.review(scenes('The model guesses 300 thousand for every house.'), shown=['Flat guess'])
+        self.assertIn('Spoken but not shown: 300', messages(issues)[0])
+        issues, _ = clarity.review(scenes('Chatbots run on a large language model, or LLM.'), shown=['LLM'])
+        self.assertEqual(issues, [], 'an acronym on screen counts as shown')
+
     def test_script_check_reports_clarity(self):
         from backend.services.script_check import check
         text = ('Models learn by adjusting weights during training on many examples. They start out making poor guesses. '
