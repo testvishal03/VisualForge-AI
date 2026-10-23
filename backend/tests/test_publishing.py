@@ -61,7 +61,7 @@ class RenderAssetTests(unittest.TestCase):
         style = {'showIntro': False, 'sections': [{'title': 'The big idea', 'from': 1, 'to': 1}, {'title': 'Learning rate', 'from': 2, 'to': 2},
                                                   {'title': 'Loss', 'from': 3, 'to': 3}, {'title': 'Recap', 'from': 4, 'to': 4}]}
         text, meta = description('Learning', 'Learning', scenes, style)
-        self.assertIn('Chapters:\n0:00 The big idea\n0:20 Learning rate\n0:41 Loss\n1:01 Recap', text)
+        self.assertIn('Chapters:\n0:00 What Is Learning?\n0:20 Learning rate\n0:41 Loss\n1:01 Recap', text)
         self.assertIn('Key terms:\n0:25 Learning rate: how big each step is\n0:41 Loss: a penalty score for mistakes', text)
         self.assertIn('Key takeaway', text)
         scenes[-1] = {**worded('Next', ["But here's the problem."]), 'id': 4}

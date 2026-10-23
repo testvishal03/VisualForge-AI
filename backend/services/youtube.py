@@ -452,6 +452,13 @@ class Uploads:
                     self.youtube.add_to_playlist(record['playlist_id'], video['id'])
                 except YouTubeError as exc:
                     record['notes'].append(f'Not added to the playlist: {exc}')
+            if plan.get('previous'):
+                # The previous episode's "Next in this series" line now links here.
+                try:
+                    if link_previous(self.youtube, plan['previous'], record['url']):
+                        record['notes'].append("Linked this video from the previous episode's description.")
+                except Exception as exc:
+                    record['notes'].append(f"The previous episode's description was not updated: {exc}")
             record['shorts'] = []
             for number, short in enumerate(shorts, 1):
                 base = share + 8 + (number - 1) * (90 - share) / len(shorts)
@@ -470,6 +477,63 @@ class Uploads:
                 record['notes'].append(f'Stopped after the main video: {exc}')
                 write_json_atomic(folder/'youtube.json', record)
             self.state.update(status='failed', error=str(exc)[:400], result=record if record.get('video_id') else None)
+
+
+NEXT_LINE = 'Next in this series:'
+
+
+def link_previous(youtube, video_id, url):
+    """Add `url` to the "Next in this series" line of a video's description, keeping everything else.
+    False when the video is gone or its description has no such line (or already has a link)."""
+    current = youtube.videos([video_id]).get(video_id)
+    if not current:
+        return False
+    lines = current['description'].split('\n')
+    at = next((i for i, line in enumerate(lines) if line.startswith(NEXT_LINE)), None)
+    if at is None or 'youtu' in lines[at]:
+        return False
+    lines[at] = f'{lines[at].rstrip()} {url}'
+    youtube.update_video(video_id, current['title'], '\n'.join(lines), current.get('tags') or [], current['privacy'], current.get('publish_at'))
+    return True
+
+
+def series_links(jobs, project):
+    """Links for the description, from real uploads only: the series playlist, the previous episode,
+    and the channel's subscribe link. [] when there are none."""
+    workspace = jobs.workspaces.for_project(project['id']) if hasattr(jobs, 'workspaces') else None
+    lines = []
+    if workspace and workspace.get('kind') == 'series':
+        episodes = workspace['episodes']
+        records = {pid: uploaded(jobs.store.folder(pid)) or {} for pid in episodes}
+        playlist = next((r['playlist_id'] for r in records.values() if r.get('playlist_id')), None)
+        if playlist:
+            lines.append(f'Watch the whole series: https://www.youtube.com/playlist?list={playlist}')
+        earlier = episodes[:episodes.index(project['id'])] if project['id'] in episodes else []
+        previous = next((records[pid] for pid in reversed(earlier) if records[pid].get('video_id')), None)
+        if previous:
+            lines.append(f"Previous episode: {previous.get('title') or 'watch it here'} {previous['url']}")
+    channel = jobs.root/'data/youtube/channel.json' if hasattr(jobs, 'root') else None
+    if channel and channel.is_file():
+        try:
+            channel_id = json.loads(channel.read_text(encoding='utf-8')).get('id')
+        except (OSError, ValueError):
+            channel_id = None
+        if channel_id:
+            lines.append(f'Subscribe for the next lesson: https://www.youtube.com/channel/{channel_id}?sub_confirmation=1')
+    return lines
+
+
+def previous_video(jobs, project):
+    """The YouTube id of the series episode uploaded just before this one, or None."""
+    workspace = jobs.workspaces.for_project(project['id']) if hasattr(jobs, 'workspaces') else None
+    if not workspace or workspace.get('kind') != 'series' or project['id'] not in workspace['episodes']:
+        return None
+    episodes = workspace['episodes']
+    for pid in reversed(episodes[:episodes.index(project['id'])]):
+        record = uploaded(jobs.store.folder(pid)) or {}
+        if record.get('video_id'):
+            return record['video_id']
+    return None
 
 
 def episode_plan(jobs, project, body):
@@ -495,6 +559,7 @@ def episode_plan(jobs, project, body):
     if not isinstance(description, str) or not description.strip() or len(description) > 5000:
         raise ValueError('The description must be 1 to 5000 characters.')
     plan = {'video': video, 'title': title.strip(), 'description': description.strip(), 'tags': kit.get('tags') or seo.get('tags') or [],
+            **({'previous': previous_video(jobs, project)} if body.get('link_previous', True) is not False and previous_video(jobs, project) else {}),
             'notify': body.get('notify', True) is not False,
             'privacy': privacy, 'thumbnail': folder/project['publish']['thumbnail']['file']}
     publish_at = schedule(body.get('publish_at'))

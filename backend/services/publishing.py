@@ -118,6 +118,10 @@ def description(title, topic, scenes, style, parts=None, seo=None):
     # Chapters follow the episode's parts (the "you are here" bar) when it has them: a few named
     # chapters read better than one per scene titled with the scene's first words.
     named = [(p['title'], sum(scene_seconds(s) for s in scenes if p['from'] <= s.get('id', 0) <= p['to'])) for p in style.get('sections') or []]
+    if named and named[0][0] == 'The big idea' and topic:
+        # Chapter titles show in search: the opening chapter names the topic ("What Is Logistic Regression?").
+        opening = topic if re.match(r'(?i)(what|how|why|when|which|who)\b', topic) or len(topic) > 45 else f'What Is {topic}?'
+        named[0] = (opening, named[0][1])
     rows, total = sections(parts or (named if named and all(seconds for _, seconds in named) else None)
                            or [(s['headline'], scene_seconds(s)) for s in scenes], style)
     marks = chapters(rows)
@@ -260,6 +264,10 @@ def present(jobs, project, result):
         elif short.get('skipped'):
             shorts.append({'note': short['skipped']})
     result['publish']['shorts'] = shorts
+    # Links for the description from real uploads (series playlist, previous episode, subscribe).
+    from backend.services.youtube import previous_video, series_links
+    result['publish']['links'] = series_links(jobs, project)
+    result['publish']['previous_video'] = previous_video(jobs, project)
     if record.get('seo'):
         from backend.services.seo import title_notes
         result['publish']['titles'] = [{'text': t, 'chars': len(t), 'notes': title_notes(t)} for t in record['seo']['titles']]
