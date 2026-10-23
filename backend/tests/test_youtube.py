@@ -65,6 +65,9 @@ class FakeGoogle:
         if '/thumbnails/set' in url:
             raise HTTPError(url, 403, 'Forbidden', headers(Content_Type='application/json'),
                             io.BytesIO(json.dumps({'error': {'message': 'The user is not allowed to set custom thumbnails'}}).encode()))
+        if '/playlists?' in url and method == 'POST':
+            self.created_playlist = json.loads(request.data)['snippet']['title']
+            return Response(body={'id': 'PLnew'})
         if '/playlists?' in url and method == 'GET':
             return Response(body={'items': [{'id': 'PL1', 'snippet': {'title': 'Machine Learning'}, 'contentDetails': {'itemCount': 4},
                                              'status': {'privacyStatus': 'public'}}]})
@@ -187,6 +190,9 @@ class YouTubeTests(unittest.TestCase):
         self.connect()
         comments = self.youtube.comments('vid1')
         self.assertEqual((comments[0]['author'], comments[0]['text'], comments[0]['answered']), ('Learner', 'Please explain supervised vs unsupervised', True))
+        self.assertTrue(comments[0]['confused'], 'asking for an explanation is a confused comment')
+        self.assertFalse(yt.confused('You explain so well, thank you!'))
+        self.assertTrue(yt.confused('sir samajh nahi aaya loss wala part'))
         self.assertEqual(self.youtube.reply('c1', 'Next episode!')['text'], 'Next episode!')
         self.assertEqual(self.google.replied['snippet']['parentId'], 'c1')
         # A sign-in from before comments were supported must reconnect once.
@@ -342,3 +348,29 @@ class SeriesLinkTests(unittest.TestCase):
                                      'Subscribe for the next lesson: https://www.youtube.com/channel/UC1?sub_confirmation=1'])
             self.assertEqual(yt.previous_video(jobs, {'id': 'c' * 12}), 'v1')
             self.assertIsNone(yt.previous_video(jobs, {'id': 'a' * 12}))
+
+
+class UploadRobustnessTests(unittest.TestCase):
+    def test_a_failed_optional_step_does_not_stop_the_shorts(self):
+        google = FakeGoogle()
+        def flaky(request, timeout=None):
+            if '/captions?' in request.full_url:
+                raise ConnectionResetError('connection dropped')
+            return google(request, timeout)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            youtube = yt.YouTube(root/'youtube', opener=google)
+            youtube.save_client(CLIENT)
+            state = parse_qs(urlsplit(youtube.connect_url('http://127.0.0.1:8765/')).query)['state'][0]
+            youtube.finish(state, 'code')
+            youtube.opener = flaky
+            for name in ('video.mp4', 'short-1.mp4', 'captions.srt'):
+                (root/name).write_bytes(b'data')
+            uploads = yt.Uploads(youtube)
+            uploads.start('p1', root, {'video': root/'video.mp4', 'title': 'T', 'description': 'D', 'tags': [], 'privacy': 'private',
+                                       'captions': root/'captions.srt', 'shorts': [{'file': root/'short-1.mp4', 'hook': 'H', 'title': 'H #Shorts'}]})
+            uploads.thread.join(10)
+            self.assertEqual(uploads.state['status'], 'complete', uploads.state)
+            record = yt.uploaded(root)
+            self.assertEqual(len(record['shorts']), 1)
+            self.assertTrue(any('Subtitles not added' in note for note in record['notes']))

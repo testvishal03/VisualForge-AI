@@ -118,12 +118,50 @@ def _shown(term):
     return term if term.isupper() else f'"{term}"'
 
 
+# Numeric fields drawn as numbers (counters, neurons, scores); coordinates and plot data are not.
+SHOWN_NUMBERS = {'value', 'begin', 'inputs', 'bias', 'products', 'sum', 'output', 'scores', 'weights', 'xRange', 'yRange'}
+# "70 percent", "0.5", "1,200" in the narration; small counts and years are left out.
+NUMBER = re.compile(r'(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(\s*(?:%|percent\b))?(\s+(?:thousand|million|billion)\b)?', re.I)
+SCALE = {'thousand': 1e3, 'million': 1e6, 'billion': 1e9}
+
+
+def numbers(text, spoken=False):
+    """The numbers in a text as values (70 percent -> 70); spoken ones skip 0-3 and years."""
+    found = set()
+    for match in NUMBER.finditer(text or ''):
+        value = float(match[1].replace(',', ''))
+        if spoken and (value <= 3 and value == int(value) or 1900 <= value <= 2100 and value == int(value)):
+            continue
+        found.add(value)
+        if match[3]:  # "10 thousand" may be shown as 10K or 10,000
+            found.add(value * SCALE[match[3].strip().lower()])
+    return found
+
+
+def unshown_numbers(sentences, text):
+    """Numbers a scene says that its visual does not show (70 percent also matches 0.7 on screen)."""
+    on_screen = numbers(text)
+    on_screen |= {v * 100 for v in on_screen if 0 < v < 1} | {v / 100 for v in on_screen}
+    missing = []
+    for sentence in sentences:
+        for match in NUMBER.finditer(QUOTED.sub(' ', sentence)):
+            forms = numbers(match[0], spoken=True)
+            if forms and not any(abs(v - shown) < 1e-6 for v in forms for shown in on_screen):
+                value = min(forms)
+                value = int(value) if value == int(value) else value
+                if value not in missing:
+                    missing.append(value)
+    return missing
+
+
 def canvas_text(spec):
     """Every word shown on a hand-designed visual (labels, table cells, axis names), for matching terms."""
     found = []
     def walk(value, key=''):
         if isinstance(value, str) and key not in ('type', 'id', 'color', 'fill', 'size', 'align', 'side', 'plot', 'from', 'to', 'icon', 'activation', 'direction', 'winner'):
             found.append(value)
+        elif isinstance(value, (int, float)) and not isinstance(value, bool) and key in SHOWN_NUMBERS:
+            found.append(str(value))  # a counter's value or a neuron's inputs are on screen as numbers
         elif isinstance(value, dict):
             for k, v in value.items():
                 walk(v, k)
@@ -195,9 +233,22 @@ def review(scenes, topic='', known=(), shown=None):
     for term in first_use:
         number, sentence = first_definition.get(term) or first_use[term]
         text = shown[number - 1] if shown and number <= len(shown) else None
-        if text is not None and not (re.search(rf'{term}s?', text) if term.isupper() else MENTIONS[term].search(text)):
+        # "large language model" is shown when the screen says LLM.
+        initials = ''.join(word[0] for word in term.split()).upper() if ' ' in term else None
+        on_screen = re.search(rf'\b{term}s?\b', text or '') if term.isupper() else (
+            MENTIONS[term].search(text or '') or initials and re.search(rf'\b{initials}s?\b', text or ''))
+        if text is not None and not on_screen:
             issues.append(_issue('info', f'{_shown(term)} is introduced here, but nothing on screen is labelled with it. '
                                          'Add a label so viewers can see what is being described.', number, sentence))
+    # Numbers in a worked example are where beginners get lost: what is said should be seen.
+    for number, sentences in enumerate(scenes, 1):
+        text = shown[number - 1] if shown and number <= len(shown) else None
+        missing = unshown_numbers(sentences, text) if text is not None else []
+        if missing:
+            listed = ', '.join(f'{m:,}' if isinstance(m, int) else str(m) for m in missing[:4])
+            issues.append(_issue('info', f'Spoken but not shown: {listed}. Put the number{"s" if len(missing) > 1 else ""} on screen '
+                                         '(a label, table or counter) so viewers can follow the example.', number,
+                                 next((s for s in sentences if numbers(s, spoken=True)), None)))
     explained = [t for t, (number, _) in first_use.items()
                  if t in first_definition and first_definition[t][0] <= number + 1 or number == 1 and t in topic_terms]
     order = {'warning': 0, 'info': 1}
