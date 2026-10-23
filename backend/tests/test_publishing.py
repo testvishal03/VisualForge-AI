@@ -50,6 +50,23 @@ class PublishingTests(unittest.TestCase):
 
 
 class RenderAssetTests(unittest.TestCase):
+    def test_chapters_follow_the_parts_and_key_terms_are_timed(self):
+        def worded(headline, sentences, duration=20):
+            beats = [{'text': text, 'start': i * 5.0, 'end': i * 5.0 + 4} for i, text in enumerate(sentences)]
+            return {**scene(headline, duration, narration=' '.join(sentences)), 'beats': beats}
+        scenes = [worded('Hook', ['Models learn.']), worded('Rate', ['Here we go.', 'The learning rate is how big each step is.']),
+                  worded('Loss', ['Loss is a penalty score for mistakes.']), worded('Recap', ['Quick recap.'])]
+        for n, s in enumerate(scenes, 1):
+            s['id'] = n
+        style = {'showIntro': False, 'sections': [{'title': 'The big idea', 'from': 1, 'to': 1}, {'title': 'Learning rate', 'from': 2, 'to': 2},
+                                                  {'title': 'Loss', 'from': 3, 'to': 3}, {'title': 'Recap', 'from': 4, 'to': 4}]}
+        text, meta = description('Learning', 'Learning', scenes, style)
+        self.assertIn('Chapters:\n0:00 The big idea\n0:20 Learning rate\n0:41 Loss\n1:01 Recap', text)
+        self.assertIn('Key terms:\n0:25 Learning rate: how big each step is\n0:41 Loss: a penalty score for mistakes', text)
+        self.assertIn('Key takeaway', text)
+        scenes[-1] = {**worded('Next', ["But here's the problem."]), 'id': 4}
+        self.assertNotIn('Key takeaway', description('Learning', 'Learning', scenes, style)[0], 'a teaser is not a takeaway')
+
     def test_renders_get_only_their_narration(self):
         with tempfile.TemporaryDirectory() as directory:
             root, folder = Path(directory), Path(directory)/'project'
