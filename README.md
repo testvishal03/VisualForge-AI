@@ -13,6 +13,8 @@ Open **http://127.0.0.1:8765/**, click **New video**, then either describe an id
 
 First-time setup (Python 3.12 environment, model downloads, `npm install`) is under *First-time setup (Windows)* below.
 
+**Owner's guide:** [docs/GUIDE.md](docs/GUIDE.md) covers making an episode step by step, every clarity feature and its setting, YouTube (including viewer retention), backups, the release check, and what to do when something goes wrong.
+
 ## Hand-designed scene visuals (best quality)
 
 For videos where every scene has its own picture, ask Claude for the script **and** a visual for each scene. Copy the prompt in `data/examples/claude-visual-prompt.md` into Claude, then paste its whole answer into **Paste a script**. After each narration paragraph, Claude adds a block like:
