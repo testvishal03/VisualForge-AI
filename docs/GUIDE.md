@@ -42,7 +42,6 @@ All are on by default. Switch them in **Workspace settings**.
 | Reminder cards | "Feature = the clues going in · Ep 6" when an episode uses a term an earlier episode taught | Reminder cards |
 | Definition pauses | The voice waits a moment after a definition | always on |
 | Pause and think | After a real question, a 1.6 s pause with a countdown; the answer follows | always on |
-| "You are here" bar | A thin bar at the top showing the episode's parts, and "Part 2 of 4 · …" as each starts | always on (videos with 4+ scenes) |
 | Quick check | The outro opens with one question built from the episode's own definitions | Quick check |
 | Key terms | The YouTube description lists each defined term with its time | always on |
 
@@ -51,7 +50,7 @@ How to get the most out of them when writing (the prompt already asks for all of
   example." Clean definitions feed the reminder cards, the quiz, the key terms and the parts' names.
 - Label things on screen with the words the narration uses ("Learning rate"), so they glow when said.
 - Ask two or three real questions and answer them in the next sentence.
-- Keep the AI's `"parts"` list in the publish block; it names the "you are here" bar and the chapters.
+- Keep the AI's `"parts"` list in the publish block; it names the YouTube chapters.
 
 ## 3. Learning from real viewers
 
@@ -115,7 +114,7 @@ One-time setup is in the studio (Upload to YouTube → setup steps). Things to r
 | Series colours and key | `backend/services/color_key.py` |
 | Reminder cards | `backend/services/reminders.py`, `renderer/src/components/ReminderCard.tsx` |
 | Pauses | `backend/services/pacing.py`, `backend/services/incremental_audio.py` |
-| Parts bar and chapters | `backend/services/sections.py`, `renderer/src/components/SectionBar.tsx` |
+| Parts (YouTube chapters) | `backend/services/sections.py`, `backend/services/publishing.py` |
 | Quick check | `backend/services/quiz.py`, `renderer/src/components/Bookends.tsx` |
 | Description, key terms | `backend/services/publishing.py` |
 | YouTube and retention | `backend/services/youtube.py`, `backend/services/retention.py` |

@@ -388,7 +388,7 @@ class EditorJobs:
             self.state['message']='Visual preview uses complete scenes. Narrated intros and outros are included with selected excerpts when available.'
         data['style']=self.workspaces.style(project['id'])
         if action not in {'preview','motion','style_preview','story_preview'}:
-            # The episode's parts, for the "you are here" bar along the top.
+            # The episode's parts: the description's YouTube chapters (nothing is drawn on the video).
             from backend.services.sections import for_document as episode_parts
             parts = episode_parts(document, (project.get('source') or {}).get('seo'))
             if parts:
