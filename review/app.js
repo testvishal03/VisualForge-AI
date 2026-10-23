@@ -1014,6 +1014,7 @@ function spaceDialog(w) {
   $("space-sound-effects").checked = w ? w.sound_effects !== false : true;
   $("space-color-key").checked = w ? w.color_key !== false : true;
   $("space-reminder-cards").checked = w ? w.reminder_cards !== false : true;
+  $("space-quiz").checked = w ? w.quiz !== false : true;
   $("space-channel-name").value = w?.channel_name || "";
   $("space-intro-script").value = w?.intro_script || "";
   $("space-outro-script").value = w?.outro_script || "";
@@ -1169,6 +1170,7 @@ $("space-form").onsubmit = (e) => {
       sound_effects: $("space-sound-effects").checked,
       color_key: $("space-color-key").checked,
       reminder_cards: $("space-reminder-cards").checked,
+      quiz: $("space-quiz").checked,
       series_style: $("space-series-style").value,
       viewer_questions: $("space-viewer-questions").value,
       channel_name: $("space-channel-name").value.trim(),
