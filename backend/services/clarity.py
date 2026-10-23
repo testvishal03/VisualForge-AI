@@ -5,6 +5,7 @@ paragraph brings in too many new terms at once, a paragraph full of new ideas ha
 paragraph opens with "It" or "This" while a new picture is on screen, a sentence is too long to
 follow by ear. Each finding names the scene and says what to change.
 """
+import functools
 import re
 
 # Technical terms a beginner may not know, across the channel's series. Generic words ("model",
@@ -87,6 +88,12 @@ def _issue(level, message, scene, excerpt=None):
 
 def mentions(sentence):
     """The technical terms and unfamiliar acronyms in one sentence, longest terms first."""
+    return list(_mentions(sentence))
+
+
+@functools.lru_cache(maxsize=8192)
+def _mentions(sentence):
+    # Cached: the studio re-reads the same sentences on every refresh, and this runs ~150 patterns.
     found, covered = [], []  # a span matched by "gradient descent" is not also "gradient"
     sentence = QUOTED.sub(' ', sentence)  # a quoted example ("HR policy PDF") is content, not vocabulary
     for term in TERMS:
@@ -98,7 +105,7 @@ def mentions(sentence):
         key = acronym[:-1] if acronym.endswith('s') else acronym
         if key not in COMMON_ACRONYMS and key.casefold() not in TERMS:
             found.append(key)
-    return list(dict.fromkeys(found))
+    return tuple(dict.fromkeys(found))
 
 
 def terms_in(texts, topic=''):

@@ -29,8 +29,11 @@ REVOKE_URL = 'https://oauth2.googleapis.com/revoke'
 API = 'https://www.googleapis.com/youtube/v3'
 UPLOAD = 'https://www.googleapis.com/upload/youtube/v3'
 # Manage the channel's videos and playlists; force-ssl is what YouTube requires to read and reply to comments.
-SCOPE = 'https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl'
+ANALYTICS = 'https://youtubeanalytics.googleapis.com/v2/reports'
 COMMENTS_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl'
+# Read-only YouTube Analytics: where viewers leave or rewind (the "YouTube Analytics API" must be enabled).
+ANALYTICS_SCOPE = 'https://www.googleapis.com/auth/yt-analytics.readonly'
+SCOPE = f'https://www.googleapis.com/auth/youtube {COMMENTS_SCOPE} {ANALYTICS_SCOPE}'
 CHUNK = 8 * 1024 * 1024  # resumable upload chunks must be multiples of 256 KiB
 EDUCATION = '27'
 PRIVACY = {'public', 'unlisted', 'private'}
@@ -186,7 +189,7 @@ class YouTube:
 
     def status(self):
         """Setup state for the studio, without calling Google (the channel was saved when connecting)."""
-        result = {'configured': bool(self.client()), 'connected': bool(self.token()), 'can_comment': self.can_comment()}
+        result = {'configured': bool(self.client()), 'connected': bool(self.token()), 'can_comment': self.can_comment(), 'can_analyze': self.can_analyze()}
         if result['connected']:
             try:
                 result['channel'] = json.loads((self.folder/'channel.json').read_text(encoding='utf-8'))
@@ -277,6 +280,24 @@ class YouTube:
     def can_comment(self):
         token = self.token() or {}
         return COMMENTS_SCOPE in (token.get('scope') or '').split()
+
+    def can_analyze(self):
+        token = self.token() or {}
+        return ANALYTICS_SCOPE in (token.get('scope') or '').split()
+
+    def retention(self, video_id):
+        """Audience retention of one video: [{'at': share of the video 0-1, 'watch': share of views still
+        watching (above 1 where people rewind), 'relative': compared with similar videos (0.5 = typical)}].
+        Empty until the video has enough views for YouTube to report it."""
+        if not self.can_analyze():
+            raise ValueError('To read viewer retention, VisualForge needs one more permission: enable "YouTube Analytics API" for '
+                             'your Google Cloud project, then click Disconnect and Connect YouTube channel again.')
+        from datetime import date
+        query = urlencode({'ids': 'channel==MINE', 'startDate': '2005-02-14', 'endDate': date.today().isoformat(),
+                           'metrics': 'audienceWatchRatio,relativeRetentionPerformance', 'dimensions': 'elapsedVideoTimeRatio',
+                           'filters': f'video=={video_id}'})
+        _, _, data = self.call('GET', f'{ANALYTICS}?{query}')
+        return [{'at': float(r[0]), 'watch': float(r[1]), 'relative': float(r[2])} for r in data.get('rows') or []]
 
     def comments(self, video_id, limit=20):
         """The newest top-level comments on a video, with whether the channel has already replied."""

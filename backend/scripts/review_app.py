@@ -371,7 +371,7 @@ def make_server(port=8765, root=ROOT, directory=None):
                 if path == '/api/youtube/disconnect':
                     youtube.disconnect()
                     return self.json_response(youtube.status())
-                video_action = re.fullmatch(r'/api/projects/([a-f0-9]{12})/youtube/([A-Za-z0-9_-]{2,64})/(details|update|delete|refresh|comments|reply)', path)
+                video_action = re.fullmatch(r'/api/projects/([a-f0-9]{12})/youtube/([A-Za-z0-9_-]{2,64})/(details|update|delete|refresh|comments|reply|retention)', path)
                 if video_action:
                     project = store.load(video_action[1]); jobs.workspaces.require_active(project['id'])
                     folder = store.folder(project['id'])
@@ -385,6 +385,16 @@ def make_server(port=8765, root=ROOT, directory=None):
                         if not isinstance(text, str) or not 1 <= len(text.strip()) <= 2000 or not isinstance(body.get('comment'), str):
                             raise ValueError('Write a reply of up to 2000 characters.')
                         return self.json_response(youtube.reply(body['comment'], text.strip()))
+                    if video_action[3] == 'retention':
+                        # Only the full episode: its render props give each scene's place in the uploaded video.
+                        if video_action[2] != (uploaded(folder) or {}).get('video_id'):
+                            raise ValueError('Retention by scene is available for the full video, not its Shorts.')
+                        props = next((folder/name for name in ('render-props.json', 'draft-props.json') if (folder/name).is_file()), None)
+                        if props is None:
+                            raise ValueError('The finished video for this project is missing; generate it again.')
+                        from backend.services.retention import report
+                        data = json.loads(props.read_text(encoding='utf-8'))['videoData']
+                        return self.json_response(report(youtube.retention(video_action[2]), data))
                     if video_action[3] == 'details':
                         return self.json_response(video_details(youtube, folder, video_action[2]))
                     return self.json_response({'uploaded': manage_video(youtube, folder, video_action[2], video_action[3], body)})

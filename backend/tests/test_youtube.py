@@ -86,6 +86,12 @@ class FakeGoogle:
         if url.startswith(f'{yt.API}/comments?part=snippet') and method == 'POST':
             self.replied = json.loads(request.data)
             return Response(body={'id': 'r1', 'snippet': {'textOriginal': self.replied['snippet']['textOriginal']}})
+        if url.startswith(yt.ANALYTICS):
+            self.analytics = url
+            # Viewers drift away slowly, leave fast between 40 % and 50 %, and rewind around 70 %.
+            curve = [1 - .3 * i / 100 - (.25 if i > 45 else .25 * max(0, i - 40) / 5 if i > 40 else 0) + (.06 if 68 <= i <= 72 else 0)
+                     for i in range(1, 101)]
+            return Response(body={'rows': [[i / 100, round(w, 4), .5] for i, w in enumerate(curve, 1)]})
         if '/captions?' in url:
             self.caption_upload = request.data
             return Response(body={'id': 'caption'})
@@ -123,7 +129,8 @@ class YouTubeTests(unittest.TestCase):
         self.assertEqual(self.connect(), {'id': 'UC1', 'title': 'My Channel'})
         exchange = parse_qs(self.google.requests[0][3].decode())
         self.assertIn('code_verifier', exchange)
-        self.assertEqual(self.youtube.status(), {'configured': True, 'connected': True, 'can_comment': True, 'channel': {'id': 'UC1', 'title': 'My Channel'}})
+        self.assertEqual(self.youtube.status(), {'configured': True, 'connected': True, 'can_comment': True, 'can_analyze': True,
+                                                 'channel': {'id': 'UC1', 'title': 'My Channel'}})
         with self.assertRaises(ValueError):
             self.youtube.finish('used-state', 'code')
 
@@ -188,6 +195,27 @@ class YouTubeTests(unittest.TestCase):
         self.assertFalse(self.youtube.status()['can_comment'])
         with self.assertRaisesRegex(ValueError, 'Connect YouTube channel again'):
             self.youtube.comments('vid1')
+
+    def test_retention_is_mapped_onto_scenes(self):
+        self.connect()
+        curve = self.youtube.retention('vid1')
+        self.assertIn('filters=video%3D%3Dvid1', self.google.analytics)
+        self.assertEqual(len(curve), 100)
+        from backend.services.retention import report
+        # Ten 10-second scenes (10.5 s on screen each), no bookends: the drop lands in scene 5, the rewind in scene 7 or 8.
+        data = {'style': {}, 'scenes': [{'headline': f'Scene {n}', 'duration': 10} for n in range(1, 11)]}
+        result = report(curve, data)
+        self.assertTrue(result['ready'])
+        self.assertEqual(result['leaves'][0], 5)
+        self.assertTrue(set(result['rewinds']) & {7, 8}, result['rewinds'])
+        self.assertNotIn(1, result['leaves'], 'the opening is never singled out')
+        self.assertFalse(report(curve[:5], data)['ready'])
+        # A sign-in from before retention was supported must reconnect once.
+        token = self.youtube.token(); token['scope'] = yt.SCOPE.replace(yt.ANALYTICS_SCOPE, '').strip()
+        (self.root/'youtube/token.json').write_text(json.dumps(token), encoding='utf-8')
+        self.assertFalse(self.youtube.status()['can_analyze'])
+        with self.assertRaisesRegex(ValueError, 'YouTube Analytics API'):
+            self.youtube.retention('vid1')
 
     def test_expired_sign_in_asks_to_connect_again(self):
         self.connect()

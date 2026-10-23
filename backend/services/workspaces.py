@@ -58,6 +58,33 @@ class Workspaces:
     def __init__(self, store):
         self.store = store
         self.path = store.directory / 'workspaces.json'
+        self._memo, self._memo_stamp = {}, None
+
+    def _stamp(self):
+        """What every answer here depends on: the catalog and each project file (time and size)."""
+        files = []
+        for file in self.store.directory.glob('*/project.json'):
+            try:
+                stat = file.stat()
+            except OSError:
+                continue
+            files.append((file.parent.name, stat.st_mtime_ns, stat.st_size))
+        try:
+            stat = self.path.stat()
+            catalog = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            catalog = None
+        return catalog, tuple(sorted(files))
+
+    def _remember(self, key, compute):
+        """The studio asks for a project's workspace and style dozens of times per refresh (once per
+        scene's render key); each answer reads every project, so it is kept until any file changes."""
+        stamp = self._stamp()
+        if stamp != self._memo_stamp:
+            self._memo, self._memo_stamp = {}, stamp
+        if key not in self._memo:
+            self._memo[key] = compute()
+        return copy.deepcopy(self._memo[key])
 
     def read(self):
         catalog = json.loads(self.path.read_text(encoding='utf-8')) if self.path.exists() else []
@@ -110,6 +137,10 @@ class Workspaces:
         return workspace
 
     def for_project(self, project_id):
+        with self.store.lock:
+            return self._remember(('for_project', project_id), lambda: self._for_project(project_id))
+
+    def _for_project(self, project_id):
         # Only the project's own workspace is worked out (this runs many times per request).
         with self.store.lock:
             found = next((w for w in self._catalog() if project_id in w['episodes']), None)
@@ -261,6 +292,10 @@ class Workspaces:
 
     def style(self, project_id):
         """Render style. The voice is included so a voice change invalidates every export key."""
+        with self.store.lock:
+            return self._remember(('style', project_id), lambda: self._style(project_id))
+
+    def _style(self, project_id):
         w = self.for_project(project_id)
         if w:
             style = {key: w[key] for key in ('theme', 'brand') if key in w} | \

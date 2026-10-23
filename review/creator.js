@@ -481,7 +481,7 @@ async function loadYouTube(project){
   $('yt-channel-error').hidden=!yt.channel_error;
   $('yt-channel-error').textContent=yt.channel_error?`${yt.channel_error} If it says the API is disabled or not used, enable "YouTube Data API v3" for your Google Cloud project, wait a minute, and reload.`:'';
   if(yt.connected&&!yt.channel_error&&!$('yt-playlist-choice').options.length)await loadPlaylists(project);
-  youtubeCanComment=!!yt.can_comment;
+  youtubeCanComment=!!yt.can_comment;youtubeCanAnalyze=!!yt.can_analyze;
   renderUploaded(yt.uploaded||(mine&&yt.upload.result)||null);
   $('yt-upload').disabled=running;
   $('yt-upload').textContent=yt.uploaded?.video_id?'Upload again (as a new video)':'Upload to YouTube';
@@ -491,7 +491,41 @@ async function loadYouTube(project){
   if(running)youtubeTimer=setTimeout(()=>loadYouTube(youtubeProject).catch(e=>message(e.message)),3000);
 }
 /** The episode and its Shorts as they are on YouTube, each with Edit and Delete. */
-let youtubeCanComment=false;
+let youtubeCanComment=false,youtubeCanAnalyze=false;
+/**
+ * Viewer retention by scene: the curve with scene boundaries, the scenes viewers leave fastest (red)
+ * and the scenes they rewind to watch again (amber), each named so you know which scene to fix.
+ */
+async function loadRetention(item,box){
+  box.replaceChildren(element('p','Loading viewer retention…','helper'));
+  if(!youtubeCanAnalyze){box.replaceChildren(element('p','To see where viewers leave or rewind, enable "YouTube Analytics API" for your Google Cloud project (same place as YouTube Data API v3), then click Disconnect above and Connect YouTube channel again.','yt-error'));return;}
+  const r=await api(`/api/projects/${youtubeProject.id}/youtube/${item.video_id}/retention`,{});
+  box.replaceChildren();
+  if(!r.ready){box.append(element('p',r.message,'helper'));return;}
+  const pct=v=>`${Math.round(v*100)}%`,byScene=new Map(r.scenes.map(s=>[s.scene,s]));
+  box.append(element('p',`On average viewers watch ${pct(Math.min(1,r.average))} of the video. Red: scenes that lose viewers fastest. Amber: scenes viewers rewind to watch again (often a confusing moment).`,'helper'));
+  // The curve: 100 points across the video, scene boundaries as thin lines, flagged scenes shaded.
+  const W=640,H=150,ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('class','yt-retention-chart');svg.setAttribute('role','img');svg.setAttribute('aria-label','Audience retention across the video');
+  const top=Math.max(1,...r.curve.map(p=>p[1])),x=s=>s/r.seconds*W,y=v=>H-6-(v/top)*(H-16);
+  const add=(tag,attrs)=>{const e=document.createElementNS(ns,tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);svg.append(e);return e;};
+  for(const s of r.scenes){
+    const tone=r.leaves.includes(s.scene)?'leave':r.rewinds.includes(s.scene)?'rewind':null;
+    if(tone)add('rect',{x:x(s.start),y:0,width:Math.max(2,x(s.end)-x(s.start)),height:H,class:`yt-band ${tone}`});
+    add('line',{x1:x(s.start),x2:x(s.start),y1:0,y2:H,class:'yt-scene-line'});
+  }
+  add('polyline',{points:r.curve.map(([at,v])=>`${(at*W).toFixed(1)},${y(v).toFixed(1)}`).join(' '),class:'yt-curve'});
+  box.append(svg);
+  const list=(title,scenes,line)=>{
+    if(!scenes.length)return;
+    const ul=element('ul',undefined,'yt-retention-list');
+    for(const n of scenes){const s=byScene.get(n);const li=element('li');li.append(element('strong',`Scene ${n}: ${s.title}`),document.createTextNode(` · ${line(s)}`));ul.append(li);}
+    box.append(element('h5',title),ul);
+  };
+  list('Where viewers leave',r.leaves,s=>`loses ${pct(s.lost)} of viewers (${pct(s.lost_per_minute)} per minute). Check for an unexplained term or a slow passage.`);
+  list('Where viewers rewind',r.rewinds,s=>`${pct(s.rewind)} of views jump back here. It may need a clearer explanation or a slower pace.`);
+  if(!r.leaves.length&&!r.rewinds.length)box.append(element('p','No scene stands out: viewers stay evenly through the video.','helper'));
+}
 /** The newest comments on one uploaded video: reply as the channel, or keep a question for the next script. */
 async function loadComments(item,box){
   box.replaceChildren(element('p','Loading comments…','helper'));
@@ -545,6 +579,12 @@ function renderUploaded(done){
       const box=element('div',undefined,'yt-comments');box.hidden=true;
       toggle.onclick=()=>guarded(async()=>{box.hidden=!box.hidden;if(!box.hidden)await loadComments(item,box);});
       li.append(toggle,box);
+      if(item.kind==='Video'){
+        const watch=element('button','Viewer retention','text-button');watch.type='button';
+        const panel=element('div',undefined,'yt-retention');panel.hidden=true;
+        watch.onclick=()=>guarded(async()=>{panel.hidden=!panel.hidden;if(!panel.hidden)await loadRetention(item,panel);});
+        li.append(watch,panel);
+      }
     }
     if(!item.missing){
       const edit=element('button','Edit','text-button');edit.type='button';edit.onclick=()=>guarded(()=>openEdit(item));
@@ -556,7 +596,7 @@ function renderUploaded(done){
       const studio=element('a','YouTube Studio','text-button');studio.href=`https://studio.youtube.com/video/${item.video_id}/edit`;studio.target='_blank';studio.rel='noopener';
       li.append(edit,studio,del);
     }
-    const opened=li.querySelector('.yt-comments');if(opened)li.append(opened);  // comments open below the row's buttons
+    for(const opened of li.querySelectorAll('.yt-comments,.yt-retention'))li.append(opened);  // panels open below the row's buttons
     links.append(li);
   }
   $('yt-notes').replaceChildren(...(done?.notes||[]).map(n=>element('li',n)));
