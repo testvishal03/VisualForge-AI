@@ -12,7 +12,6 @@ import {IntroScene, OutroScene} from './components/Bookends';
 import {CanvasScene} from './components/CanvasScene';
 import {EndScreen} from './components/Branding';
 import {ReminderCard, ThinkPause} from './components/ReminderCard';
-import {SectionBar} from './components/SectionBar';
 
 /** The topic guide follows each scene's stage: light for illustrated boards, themed dark otherwise. */
 function guideColors(scene: Scene, theme?: string, light = false) {
@@ -56,7 +55,6 @@ export const Video = ({videoData}: VideoProps) => {
           {videoData.style?.outro && <Sequence from={Math.round(BOOKEND_LEAD_FRAMES*fps/30)} layout="none"><SceneAudio src={videoData.style.outro.audio}/></Sequence>}
         </Sequence>
       )}
-      {videoData.style?.sections && <SectionBar sections={videoData.style.sections} scenes={timeline.scenes} fps={fps}/>}
       {videoData.style?.effects && <SceneAudio src={videoData.style.effects}/>}
       {timeline.endFrames > 0 && (
         <Sequence key="end-screen" from={timeline.endFrom} durationInFrames={timeline.endFrames}>

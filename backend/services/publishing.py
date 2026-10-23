@@ -115,7 +115,7 @@ def fitted(lines, scenes, style, parts):
 def description(title, topic, scenes, style, parts=None, seo=None):
     """Plain-text description; `parts` overrides scene sections (chapter videos). With `seo` (written
     alongside the script), its description and hashtags lead, followed by the measured chapters."""
-    # Chapters follow the episode's parts (the "you are here" bar) when it has them: a few named
+    # Chapters follow the episode's parts when it has them: a few named
     # chapters read better than one per scene titled with the scene's first words.
     named = [(p['title'], sum(scene_seconds(s) for s in scenes if p['from'] <= s.get('id', 0) <= p['to'])) for p in style.get('sections') or []]
     if named and named[0][0] == 'The big idea' and topic:

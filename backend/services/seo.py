@@ -76,7 +76,7 @@ def validate(block):
     if 'hook' in block:
         result['hook'] = hook(block['hook'])
     if 'parts' in block:
-        # The episode's parts for the "you are here" bar; scene numbers are checked against the script later.
+        # The episode's parts, named for its YouTube chapters; scene numbers are checked against the script later.
         from backend.services.sections import validate as validate_parts
         result['parts'] = validate_parts(block['parts'], None)
     return result

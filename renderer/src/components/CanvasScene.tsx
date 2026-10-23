@@ -583,7 +583,7 @@ function ColorKey({entries, t}: {entries?: ColorKeyEntry[]; t: number}) {
   if (fade <= 0) return null;
   // Every entry has its place from the start, read left to right, so nothing shifts as colours arrive.
   const widths = entries.map(e => 48 + textWidth(e.label, 21));
-  let x = 1690 - widths.reduce((a, b) => a + b, 0) - 18*(entries.length - 1);
+  let x = 1840 - widths.reduce((a, b) => a + b, 0) - 18*(entries.length - 1);
   return <g opacity={fade}>{entries.map((e, i) => {
     const left = x;
     x += widths[i] + 18;
@@ -603,7 +603,6 @@ export function CanvasScene({scene, data, index, total, first, previous}: {scene
   return <AbsoluteFill style={{background: GRID_BACKGROUND, fontFamily: FONT, opacity: enter}}>
     <svg viewBox="0 0 1920 1080" style={{position: 'absolute', inset: 0, width: '100%', height: '100%'}}>
       <text x={80} y={64} dominantBaseline="central" fontSize={26} fontWeight={800} letterSpacing={1} fill={COLORS.cyan}>{(data.title ?? '').toUpperCase().slice(0, 60)}</text>
-      <text x={1840} y={64} textAnchor="end" dominantBaseline="central" fontSize={26} fontWeight={800} fill={COLORS.muted}>{String(index + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}</text>
       <ColorKey entries={scene.canvas!.key} t={t}/>
       <g opacity={1 - exit} transform={`translate(960 540) scale(${camera.zoom}) translate(${-camera.x} ${-camera.y})`}>
         <CanvasArt elements={scene.canvas!.elements} t={t} previous={previous?.canvas?.elements}/>

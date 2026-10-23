@@ -1,4 +1,4 @@
-"""The parts of an episode ("The idea → How it works → Example → Recap"), for the "you are here" bar.
+"""The parts of an episode ("The idea → How it works → Example → Recap"), named for its YouTube chapters.
 
 A script's publish block can name them ("parts": [{"title": "How it works", "from": 3}, ...]).
 Otherwise they are worked out from the scenes (see plan). Every part is a run of whole consecutive scenes.

@@ -119,7 +119,7 @@ export type VideoData = {
     logo?: string;
     /** Lesson topics for the intro and outro when they differ from this video's scenes (chapters). */
     agenda?: string[];
-    /** The episode's parts (scene numbers, inclusive), for the "you are here" bar along the top. */
+    /** The episode's parts (scene numbers, inclusive), used for the YouTube chapters (not drawn on the video). */
     sections?: Section[];
   };
   scenes: Scene[];
