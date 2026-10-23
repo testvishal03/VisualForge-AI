@@ -52,10 +52,12 @@ export function validateVideoData(value: unknown): asserts value is VideoData {
   for(const flag of [data.style?.showIntro,data.style?.showOutro,data.style?.topicMap,data.style?.endScreen])if(flag!==undefined&&typeof flag!=='boolean')throw new Error('Invalid bookend flag.');
   for(const which of ['intro','outro'] as const){
     const voice=data.style?.[which];
-    if(voice!==undefined&&(!voice||!text(voice.text,600)||typeof voice.audio!=='string'||!/^audio\/[a-f0-9]+\/scene-\d+\.wav$/.test(voice.audio)
+    if(voice!==undefined&&(!voice||!text(voice.text,900)||typeof voice.audio!=='string'||!/^audio\/[a-f0-9]+\/scene-\d+\.wav$/.test(voice.audio)
       ||!Number.isFinite(voice.duration)||voice.duration<=0||voice.duration>60||!Array.isArray(voice.beats)||!voice.beats.length
       ||voice.title!==undefined&&!text(voice.title,120)
-      ||voice.hook!==undefined&&(which!=='intro'||!text(voice.hook.line,100)||!Number.isSafeInteger(voice.hook.scene)||voice.hook.scene<1||voice.hook.scene>data.scenes!.length)))throw new Error(`Invalid ${which} narration.`);
+      ||voice.hook!==undefined&&(which!=='intro'||!text(voice.hook.line,100)||!Number.isSafeInteger(voice.hook.scene)||voice.hook.scene<1||voice.hook.scene>data.scenes!.length)
+      ||voice.quiz!==undefined&&(which!=='outro'||!text(voice.quiz.question,200)||!Array.isArray(voice.quiz.options)||voice.quiz.options.length!==2||voice.quiz.options.some(o=>!text(o,60))
+        ||![0,1].includes(voice.quiz.answer)||!(0<=voice.quiz.ask&&voice.quiz.ask<voice.quiz.reveal&&voice.quiz.reveal<voice.quiz.end&&voice.quiz.end<=voice.duration+1))))throw new Error(`Invalid ${which} narration.`);
     voice?.beats.forEach((beat,i)=>validateBeatWords(beat,`${which} beat ${i+1}`));
   }
   if(data.style?.effects!==undefined&&(typeof data.style.effects!=='string'||!/^audio\/sfx\/[a-f0-9]+\.wav$/.test(data.style.effects)))throw new Error('Invalid sound effects track.');

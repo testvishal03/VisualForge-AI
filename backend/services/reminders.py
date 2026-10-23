@@ -17,7 +17,8 @@ DEFINES = r'(?:is|are|means|refers to)'
 # defining ("the most common way…"), does not stand alone on a card.
 CONTEXT = re.compile(r'\b(?:this|these|those|it|its|they|them|their|here|anyway|above|below|circle|box|arrow|picture|screen)\b'
                      r'|^(?:the|one of the) (?:most|best|biggest|main|simplest|first|last|key)\b|^(?:just|also|really|actually|still|not)\b'
-                     r'|^(?:behind|everywhere|used|seriously|super|very|pretty|kind of|sort of|a whole)\b|\bvibe\b', re.I)
+                     r'|^(?:behind|everywhere|used|seriously|super|very|pretty|kind of|sort of|a whole)\b|\bvibe\b'
+                     r'|^(?:drawn|shown|built|made|like|called|named)\b', re.I)  # how it looks or what it is like, not what it is
 
 
 def meaning(term, sentence):
@@ -33,6 +34,7 @@ def meaning(term, sentence):
     if not found:
         return None
     text = re.sub(r'[.!?]+$', '', found[1].strip())
+    text = re.sub(r'^(?:simply|basically|just|really|actually)\s+', '', text, flags=re.I)  # "simply a penalty score"
     text = re.split(r'\s*(?:;|—|–|, (?:and|but|so|while|because)\b)\s*', text)[0]  # one idea per card
     if len(text) > MEANING_CHARACTERS:
         text = text[:MEANING_CHARACTERS].rsplit(' ', 1)[0].rstrip(',') + '…'

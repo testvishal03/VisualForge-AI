@@ -88,7 +88,9 @@ export type Beat = {
 /** A recorded bookend line: its text, WAV (relative to public/), length and measured sentence beats. */
 export type Bookend = {text: string; audio: string; duration: number; beats: Beat[]; title?: string;
   /** Cold open before the welcome: the hook line and the scene (1-based) shown behind it. */
-  hook?: {line: string; scene: number}};
+  hook?: {line: string; scene: number};
+  /** Outro quick check: shown from the start, question spoken at `ask`, answer at `reveal`, gone at `end`. */
+  quiz?: {question: string; options: string[]; answer: number; ask: number; reveal: number; end: number}};
 
 export type VideoData = {
   title: string;

@@ -126,11 +126,23 @@ def texts(workspace, project, title, style):
             text = fill(custom, values) if custom else default(values)
             if text:
                 result[which] = text
+    check = quiz_of(project, style)
+    if check and 'outro' in result:
+        # The quick check comes first in the outro: a question, a moment to guess, the answer.
+        result['outro'] = f"{check['text']} {result['outro']}"
     cold = hook_of(project)
     if cold and 'intro' in result:
         # The cold open comes first: a curiosity line over a striking scene, then the welcome.
         result['intro'] = f"{cold['line']} {result['intro']}"
     return result
+
+
+def quiz_of(project, style):
+    """The outro's quick check, when the workspace wants it and the episode defines enough to ask."""
+    if not style.get('quiz') or not project.get('document'):
+        return None
+    from backend.services.quiz import build
+    return build(project['document'])
 
 
 def hook_of(project):
@@ -169,6 +181,12 @@ def narrate(jobs, project, data, folder, py):
     spoken = json.loads(output.read_text(encoding='utf-8'))['scenes']
     for which, scene in zip(order, spoken):
         style[which] = {'text': scene['narration'], 'audio': scene['audio'], 'duration': scene['duration'], 'beats': scene['beats']}
+    check = quiz_of(project, style)
+    if check and 'outro' in style:
+        from backend.services.quiz import timed as timed_quiz
+        shown = timed_quiz(check, style['outro']['beats'])
+        if shown:
+            style['outro']['quiz'] = shown
     if 'intro' in style:
         # The intro shows the same title the voice announces.
         style['intro']['title'] = display_title(workspace, project, data.get('title'))[:120]

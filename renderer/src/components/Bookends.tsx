@@ -141,18 +141,46 @@ function Action({icon, label, at, t, colors, strong}:{icon:string; label:string;
 }
 
 /** Narrated sign-off: the recap, "Up next" when the next lesson is named, then thanks with Like, Share and Subscribe on their words. */
+/** The outro's quick check: the question and two options, a countdown while viewers guess, then the answer. */
+function QuizCard({quiz, t, colors}:{quiz:NonNullable<Bookend['quiz']>; t:number; colors:Look}) {
+  const enter = easeOut(t/.4), leave = easeOut((t - quiz.end + .4)/.4), revealed = easeOut((t - quiz.reveal)/.35);
+  const waiting = t >= quiz.ask && t < quiz.reveal, left = clamp01((quiz.reveal - t)/Math.max(.1, quiz.reveal - quiz.ask));
+  const question = fitLabel(quiz.question, 1500, 58, 36);
+  return <div style={{position:'absolute', inset:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', paddingBottom:120,
+    opacity:enter*(1 - leave), transform:`translateY(${(1 - enter)*20}px)`}}>
+    <div style={{fontSize:24, letterSpacing:6, fontWeight:800, color:colors.accent}}>QUICK CHECK</div>
+    <div style={{fontSize:question.fontSize, fontWeight:750, textAlign:'center', maxWidth:1500, marginTop:22, lineHeight:1.2}}>{question.lines.map((l, i) => <div key={i}>{l}</div>)}</div>
+    <div style={{display:'flex', gap:40, marginTop:56}}>{quiz.options.map((option, i) => {
+      const right = i === quiz.answer, tone = right ? '#5be49b' : '#ff5c5c';
+      return <div key={i} style={{minWidth:380, padding:'26px 40px', borderRadius:22, background:colors.panel, display:'flex', alignItems:'center', gap:22,
+        border:`3px solid ${revealed > 0 ? tone : colors.accent + '66'}`, opacity:right ? 1 : 1 - .5*revealed,
+        transform:`scale(${right ? 1 + .06*revealed : 1 - .04*revealed})`, boxShadow:right && revealed > 0 ? `0 0 ${36*revealed}px ${tone}66` : undefined}}>
+        <div style={{width:58, height:58, borderRadius:29, display:'flex', alignItems:'center', justifyContent:'center', fontSize:30, fontWeight:800,
+          background:revealed > 0 ? tone : colors.accent, color:'#0b1220'}}>{revealed > 0 ? (right ? '✓' : '✕') : 'AB'[i]}</div>
+        <div style={{fontSize:44, fontWeight:750}}>{option}</div>
+      </div>;
+    })}</div>
+    <div style={{height:60, marginTop:40, display:'flex', alignItems:'center', gap:16, fontSize:28, fontWeight:700, color:colors.muted, opacity:waiting ? 1 : 0}}>
+      Pause and think {[0, 1, 2].map(i => <span key={i} style={{width:14, height:14, borderRadius:7, background:colors.accent, opacity:left > i/3 ? 1 : .2}}/>)}
+    </div>
+  </div>;
+}
+
 function VoicedOutro({data, voice}:{data:VideoData; voice:Bookend}) {
   const frame = useCurrentFrame(), {fps} = useVideoConfig(), t = frame/fps;
   const colors = look(data.scenes.at(-1), data.style?.theme, lightVideo(data.scenes));
   const topics = agendaOf(data), next = data.style?.nextTopic;
   const nextAt = next ? cue(voice, /^next$/i) : undefined, thanksAt = cue(voice, /^thanks$/i) ?? Math.max(1.5, voice.duration*.4);
   const likeAt = cue(voice, /^like$/i, thanksAt) ?? thanksAt + 1.2, shareAt = cue(voice, /^share$/i, thanksAt) ?? likeAt + .6, subscribeAt = cue(voice, /^subscribe$/i, thanksAt) ?? shareAt + .8;
+  // With a quick check, the recap of what was learned follows it.
+  const quiz = voice.quiz, after = quiz ? quiz.end : 0;
   const recapOut = easeOut((t - (nextAt ?? thanksAt) + .2)/.4), nextIn = nextAt === undefined ? 0 : easeOut((t - nextAt)/.45);
   const nextOut = easeOut((t - thanksAt + .2)/.4), thanks = easeOut((t - thanksAt)/.5);
   return <AbsoluteFill style={{background:colors.base, fontFamily:font, color:colors.ink}}>
-    {recapOut < 1 && topics.length > 1 && <div style={{position:'absolute', inset:0, padding:'0 150px', display:'flex', flexDirection:'column', justifyContent:'center', opacity:easeOut(t/.4)*(1 - recapOut)}}>
+    {quiz && t < quiz.end && <QuizCard quiz={quiz} t={t} colors={colors}/>}
+    {t >= after && recapOut < 1 && topics.length > 1 && <div style={{position:'absolute', inset:0, padding:'0 150px', display:'flex', flexDirection:'column', justifyContent:'center', opacity:easeOut((t - after)/.4)*(1 - recapOut)}}>
       <div style={{fontSize:22, letterSpacing:6, fontWeight:700, color:colors.accent, marginBottom:30}}>WHAT YOU LEARNED</div>
-      <TopicList titles={topics} t={t} start={.2} step={.18} colors={colors} mark="check"/>
+      <TopicList titles={topics} t={t} start={after + .2} step={.18} colors={colors} mark="check"/>
     </div>}
     {next && nextIn > 0 && nextOut < 1 && <div style={{position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', opacity:nextIn*(1 - nextOut)}}>
       <div style={{padding:'44px 70px', borderRadius:28, background:colors.panel, border:`3px solid ${colors.accent}`, textAlign:'center', transform:`scale(${.9 + .1*nextIn})`}}>
