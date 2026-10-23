@@ -18,10 +18,14 @@ when something breaks. Everything runs on this computer; no paid service is need
    with Claude, ChatGPT or Gemini (free plans are fine). If the answer is cut off, ask it to
    "continue the script and the publish block".
 5. In the studio: **New video → Paste a script**, paste the answer.
-6. Read the **Script check** before you generate (see section 2). Fix warnings in the chat ("in
-   scene 4, explain *loss* the first time it is spoken") and paste again.
+6. Read the **Script check** before you generate (see section 2). Click **Copy fix prompt for AI**,
+   paste it into the same AI chat, and paste its answer back into the script box. Repeat until the
+   check is clean (one or two rounds is usual).
 7. Generate. Watch the **two-minute preview**, read **Review your episode**, then **Approve & render**.
-8. Upload from **Upload to YouTube** (section 4), then **Mark finished** to unlock the next topic.
+8. Check the **SEO check** list in the publish kit, then upload from **Upload to YouTube**
+   (section 4). The description already has the series playlist, previous episode and subscribe
+   links, and the previous episode's "Next in this series" line gets this video's link.
+9. **Mark finished** to unlock the next topic.
 
 Tip: add real viewer questions in **Workspace settings → Viewer questions**; every prompt then asks
 the AI to answer them.
@@ -85,7 +89,7 @@ One-time setup is in the studio (Upload to YouTube → setup steps). Things to r
 - **After a renderer change** every video re-renders all scenes once; **Update outdated videos**
   in the series does them all.
 - **Go back to a release**: every feature is tagged (`git tag` lists them; this guide was written at
-  v1.19). `git checkout v1.18` returns to an earlier version; `git checkout main` comes back.
+  v1.21). `git checkout v1.20` returns to an earlier version; `git checkout main` comes back.
 
 ## 6. When something goes wrong
 
