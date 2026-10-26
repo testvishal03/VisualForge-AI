@@ -97,6 +97,64 @@ class CanvasError(ValueError):
 BARE = re.compile(r'^[ \t]*visual[ \t]*\n(?=[ \t]*\{)', re.I | re.M)
 
 
+# What chat apps put where the ``` fence was: Gemini's copy button writes "Code snippet", others
+# "JSON", "Copy code" or nothing at all.
+CHAT_LABEL = re.compile(r'^[ \t]*(?:code snippet|snippet|code|json|javascript|js|copy code|copy)[ \t]*$', re.I)
+ANY_FENCE = re.compile(r'^```[^\n]*\n.*?^```[ \t]*$', re.S | re.M)
+
+
+def normalize_blocks(text):
+    """Visual and publish blocks however a chat app pasted them: a JSON object with "elements" is a
+    visual block and one with "titles" is the publish block, whether fenced as ```json, fenced with no
+    name, unfenced, or under a "Code snippet" / "JSON" label. Anything else is left exactly as it is."""
+    text = text.replace('\r\n', '\n')
+    decoder = json.JSONDecoder()
+
+    def kind(raw):
+        try:
+            value, end = decoder.raw_decode(raw.strip())
+        except ValueError:
+            return None
+        if not isinstance(value, dict) or raw.strip()[end:].strip():
+            return None
+        return 'visual' if isinstance(value.get('elements'), list) else 'publish' if 'titles' in value else None
+
+    # 1. Fences named json/js/nothing that hold a block get the right name.
+    def rename(match):
+        head, body = match[0].split('\n', 1)
+        name = head[3:].strip().lower()
+        if name in ('visual', 'publish'):
+            return match[0]
+        inner = body.rsplit('```', 1)[0]
+        found = kind(inner) if name in ('', 'json', 'js', 'javascript', 'code') else None
+        return f'```{found}\n{inner.strip()}\n```' if found else match[0]
+    text = ANY_FENCE.sub(rename, text)
+    # 2. Unfenced JSON objects outside any fence, with an optional chat label on the line above.
+    fenced = [m.span() for m in ANY_FENCE.finditer(text)]
+    out, position = [], 0
+    for match in re.finditer(r'^[ \t]*\{', text, re.M):
+        start = match.start()
+        if start < position or any(a <= start < b for a, b in fenced):
+            continue
+        try:
+            value, end = decoder.raw_decode(text, match.end() - 1)
+        except ValueError:
+            continue
+        found = kind(text[match.end() - 1:end])
+        if not found:
+            continue
+        head = text[position:start]
+        lines = head.rstrip('\n').split('\n')
+        while lines and not lines[-1].strip():
+            lines.pop()
+        if lines and (CHAT_LABEL.match(lines[-1]) or lines[-1].strip().lower() in ('visual', 'publish')):
+            lines.pop()  # the "Code snippet" / "visual" label line goes; the block is fenced instead
+        head = '\n'.join(lines)
+        out.append(f"{head.rstrip()}\n\n```{found}\n{text[match.end() - 1:end].strip()}\n```\n")
+        position = end
+    return ''.join(out) + text[position:]
+
+
 def fence_bare_blocks(text):
     """Copying from a chat window drops the ``` lines and leaves the word "visual" above the JSON;
     such blocks are fenced again so both forms work."""
@@ -124,7 +182,7 @@ def extract(text):
     block for narration paragraph i (or None), and `errors` lists unparseable blocks as
     (paragraph number, message). Text without blocks returns specs == [].
     """
-    text = fence_bare_blocks(text.replace('\r\n', '\n'))
+    text = fence_bare_blocks(normalize_blocks(text))
     if not FENCE.search(text):
         return text, [], []
     paragraphs, specs, errors = [], [], []

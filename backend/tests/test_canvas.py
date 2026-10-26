@@ -393,3 +393,29 @@ class EpisodePromptTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PastedFormatTests(unittest.TestCase):
+    NARRATION = 'Models learn from many examples each day. They improve with practice over time.'
+    VISUAL = '{\n  "elements": [{"type": "pill", "x": 300, "y": 300, "text": "Data", "at": 0}]\n}'
+    PUBLISH = '{"titles": ["How Models Learn"], "description": "About models.", "tags": ["ml"], "hashtags": ["ML"]}'
+
+    def test_blocks_are_found_however_a_chat_app_pasted_them(self):
+        from backend.services.seo import extract as extract_publish
+        for label in ('Code snippet\n', 'JSON\n', '', 'visual\n'):
+            for fence in (('', ''), ('```json\n', '\n```'), ('```\n', '\n```')):
+                if label and fence[0]:
+                    continue
+                text = (f'{self.NARRATION}\n\n{label}{fence[0]}{self.VISUAL}{fence[1]}\n'
+                        f'{label}{fence[0]}{self.PUBLISH}{fence[1]}\n')
+                rest, seo, problem = extract_publish(text)
+                self.assertIsNone(problem, (label, fence))
+                self.assertEqual(seo['titles'], ['How Models Learn'], (label, fence))
+                narration, specs, errors = extract(rest)
+                self.assertEqual((narration, errors), (self.NARRATION, []), (label, fence))
+                self.assertEqual(specs[0]['elements'][0]['text'], 'Data')
+
+    def test_other_json_and_braces_in_narration_are_left_alone(self):
+        from backend.services.canvas import normalize_blocks
+        text = 'A dictionary looks like {"name": "Ada"} in Python.\n\n{"something": "else"}\n'
+        self.assertEqual(normalize_blocks(text), text)

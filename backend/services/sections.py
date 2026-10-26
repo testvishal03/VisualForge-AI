@@ -6,7 +6,7 @@ Otherwise they are worked out from the scenes (see plan). Every part is a run of
 import re
 
 MIN_SCENES = 4          # shorter videos need no map
-MAX_PARTS = 5
+MAX_PARTS = 6  # the prompt asks for 3-5; one more is accepted rather than failing the whole publish block
 TITLE_CHARACTERS = 24
 ROLES = [  # checked in order on a scene's headline and first sentence
     ('recap', re.compile(r'\b(?:recap|summary|sum up|in short|to wrap up|key takeaways?)\b', re.I), 'Recap'),
