@@ -403,3 +403,5 @@ body.theme-dark .yt-retention{background:#0d151e;border-color:#1e2b3c}
 body.theme-dark .seo-check-list .is-todo{color:#fbbf24}
 .publish-seo .seo-check-list li{margin:0;line-height:1.6}
 .yt-badge.confused{background:#fff1d6;color:#8a5a00}
+body.theme-dark .creator-submit{background:var(--card-bg,#111a24);box-shadow:0 -12px 16px #111a24ed}
+body.theme-dark .danger{background:rgba(196,71,58,.12);border-color:rgba(248,113,113,.45);color:#fca5a5}

@@ -869,10 +869,19 @@ $("input-mode").onchange = () => {
     : "The local model drafts a script, then plans and renders the video. It can take several minutes or fail validation. A reviewed written script gives more predictable results.";
 };
 
+/** Series open in the sidebar (their videos listed underneath), remembered on this computer. */
+const expandedSpaces = new Set((() => { try { return JSON.parse(localStorage.getItem("visualforge.expanded") || "[]"); } catch { return []; } })());
+function toggleSpace(id, open = !expandedSpaces.has(id)) {
+  if (open) expandedSpaces.add(id); else expandedSpaces.delete(id);
+  try { localStorage.setItem("visualforge.expanded", JSON.stringify([...expandedSpaces])); } catch {}
+}
+const STATUS_TONE = { Ready: "ready", "Draft ready": "ready", "Needs review": "review", Generating: "busy", "Generation failed": "failed", "Chapter review": "review", Draft: "draft" };
 async function loadSpaces() {
   state.spaces = await api("/api/workspaces");
   $("projects").replaceChildren();
   for (const w of state.spaces.filter((w) => !w.deleted)) {
+    const series = w.kind === "series" && (w.videos || []).length > 0, open = series && expandedSpaces.has(w.id);
+    const group = element("div", undefined, "space-group" + (open ? " open" : ""));
     const b = element(
       "button",
       undefined,
@@ -885,8 +894,43 @@ async function loadSpaces() {
         `${w.kind === "series" ? "Series" : "Single video"} - ${w.episodes.length} video${w.episodes.length === 1 ? "" : "s"}`,
       ),
     );
-    b.onclick = () => guarded(() => selectSpace(w.id));
-    $("projects").append(b);
+    // Clicking a series opens it and lists its videos; the arrow alone shows or hides the list.
+    b.onclick = () => guarded(async () => {
+      if (series) { toggleSpace(w.id, true); await loadSpaces(); }  // the list opens at once, before the video loads
+      await selectSpace(w.id);
+      await loadSpaces();
+    });
+    group.append(b);
+    if (series) {
+      const arrow = element("button", undefined, "space-toggle");
+      arrow.type = "button";
+      arrow.setAttribute("aria-expanded", String(open));
+      arrow.setAttribute("aria-label", `${open ? "Hide" : "Show"} the videos in ${w.name}`);
+      arrow.onclick = (e) => { e.stopPropagation(); toggleSpace(w.id); loadSpaces(); };
+      group.append(arrow);
+    }
+    if (open) {
+      const list = element("ol", undefined, "space-videos");
+      w.videos.forEach((p, i) => {
+        const item = element("li");
+        const link = element("button", undefined, "space-video" + (state.project?.id === p.id ? " current" : ""));
+        link.type = "button";
+        link.title = `${p.title} · ${p.status}${p.youtube ? ` · on YouTube (${p.youtube})` : ""}`;
+        link.append(element("span", String(i + 1), "space-video-number"), element("span", p.title, "space-video-title"),
+          element("span", undefined, `space-video-dot ${STATUS_TONE[p.status] || "draft"}`));
+        if (p.youtube) link.append(element("span", "YT", "space-video-yt"));
+        link.onclick = () => guarded(async () => {
+          if (state.dirty && !confirm("Discard unsaved changes?")) return;
+          state.spaceId = w.id;
+          await openProject(p.id);
+          await loadSpaces();
+        });
+        item.append(link);
+        list.append(item);
+      });
+      group.append(list);
+    }
+    $("projects").append(group);
   }
   renderSpaceBar();
   workspaceOptions();
