@@ -929,6 +929,13 @@ async function loadSpaces() {
         list.append(item);
       });
       group.append(list);
+      const tools = element("div", undefined, "space-tools");
+      const settings = element("button", "Settings", "text-button"), trash = element("button", "Move to Trash", "text-button danger-text");
+      settings.type = trash.type = "button";
+      settings.onclick = () => spaceDialog(w);
+      trash.onclick = () => guarded(() => trashSpace(w));
+      tools.append(settings, trash);
+      group.append(tools);
     }
     $("projects").append(group);
   }
@@ -957,6 +964,7 @@ function renderSpaceBar() {
   $("space-bar").hidden = !w;
   if (!w) return;
   $("space-name").textContent = w.name;
+  $("trash-space").textContent = `Move ${w.kind === "series" ? "series" : "workspace"} "${w.name.length > 30 ? w.name.slice(0, 29) + "…" : w.name}" to Trash`;
   $("space-kind").textContent =
     w.kind === "series" ? "SERIES / LOCAL PLAYLIST" : "SINGLE VIDEO";
   $("space-description").textContent =
@@ -1248,17 +1256,29 @@ $("duplicate-space").onclick = () =>
     await loadSpaces();
     await selectSpace(w.id);
   });
-$("trash-space").onclick = () =>
-  guarded(async () => {
-    await save();
-    await api(`/api/workspaces/${state.spaceId}/trash`, {});
+/** Move a whole workspace (a series and all its videos) to Trash, after saying exactly that. */
+async function trashSpace(w) {
+  const count = `${w.episodes.length} video${w.episodes.length === 1 ? "" : "s"}`;
+  if (!confirm(`Move "${w.name}" and its ${count} to Trash?
+
+Nothing is deleted yet: you can restore it from Trash, or delete it permanently there.`)) return;
+  if (state.spaceId === w.id) await save();
+  await api(`/api/workspaces/${w.id}/trash`, {});
+  if (state.spaceId === w.id || state.project?.workspace?.id === w.id) {
     state.spaceId = null;
     state.project = null;
     state.doc = null;
     state.dirty = false;
+    try { localStorage.removeItem("visualforge.active"); } catch {}
     renderWorkspace();
-    await loadSpaces();
-    message("Workspace moved to Trash. You can restore it at any time.");
+  }
+  await loadSpaces();
+  message(`"${w.name}" moved to Trash. Open Trash (bottom of the sidebar) to restore it or delete it permanently.`);
+}
+$("trash-space").onclick = () =>
+  guarded(async () => {
+    const w = state.spaces.find((w) => w.id === state.spaceId);
+    if (w) await trashSpace(w);
   });
 async function showTrash() {
   await loadSpaces();
