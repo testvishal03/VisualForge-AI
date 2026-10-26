@@ -1967,3 +1967,35 @@ body.theme-dark .vf-toast {
 .vf-toast-error .toast-icon { color: #dc2626; font-weight: bold; }
 .vf-toast-warning .toast-icon { color: #f59e0b; font-weight: bold; }
 .vf-toast-info .toast-icon { color: var(--accent); font-weight: bold; }
+
+/* Sidebar: a series opens to list its videos (number, title, status dot, YT when on YouTube). */
+.space-group { position: relative; display: flex; flex-direction: column; }
+.space-group > .project-link { width: 100%; padding-right: 38px; }
+.space-toggle { position: absolute; top: 10px; right: 6px; width: 28px; height: 28px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.space-toggle::before { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg); transition: transform .15s; margin-left: -2px; }
+.space-group.open .space-toggle::before { transform: rotate(45deg); margin: -4px 0 0; }
+.space-toggle:hover { background: rgba(127, 127, 127, .12); color: var(--ink); }
+.space-videos { list-style: none; margin: 2px 0 8px 8px; padding: 0 0 0 8px; border-left: 2px solid var(--line);
+  display: flex; flex-direction: column; gap: 1px; max-height: 60vh; overflow-y: auto; }
+.space-video { width: 100%; display: flex; align-items: flex-start; gap: 8px; border: 0; background: transparent; text-align: left;
+  padding: 6px 8px; border-radius: 6px; font-size: 12.5px; color: var(--ink); cursor: pointer; line-height: 1.3; }
+.space-video:hover { background: rgba(127, 127, 127, .1); }
+.space-video.current { background: rgba(20, 108, 96, .12); color: var(--accent); font-weight: 600; }
+.space-video-number { flex: none; width: 18px; text-align: right; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.space-video-title { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.space-video-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #a9b4c0; }
+.space-video-dot.ready { background: #2f9e6e; } .space-video-dot.review { background: #d9a03f; }
+.space-video-dot.busy { background: #3d8bd9; } .space-video-dot.failed { background: #c4473a; }
+.space-video-yt { flex: none; font-size: 9px; font-weight: 800; letter-spacing: .5px; padding: 1px 4px; border-radius: 3px; background: #c4302b; color: #fff; }
+body.theme-dark .space-video.current { background: rgba(45, 212, 191, .12); }
+body.theme-dark .space-toggle:hover { background: rgba(255, 255, 255, .06); }
+/* Buttons without a style class (scene tools in the episode review) keep the browser's light grey otherwise. */
+body.theme-dark button:not([class]), body.theme-dark button[class=""] {
+  background: #182433; color: var(--ink); border: 1px solid var(--line); border-radius: 7px;
+}
+body.theme-dark button:not([class]):hover:not(:disabled), body.theme-dark button[class=""]:hover:not(:disabled) { background: #20304a; }
+.space-video-number, .space-video-dot, .space-video-yt { margin-top: 2px; }
+/* Native scrollbars and form controls follow the dark theme. */
+body.theme-dark { color-scheme: dark; }

@@ -210,7 +210,12 @@ def make_server(port=8765, root=ROOT, directory=None):
                                 if any(i for i in quality(p['document'])['issues']): status='Needs review'
                                 elif jobs.artifact_ready(p,p.get('render')): status='Ready'
                                 elif jobs.artifact_ready(p,p.get('draft_render')): status='Draft ready'
-                            w['videos'].append({**projects[pid],'status':status})
+                            # Whether it is on YouTube (public, unlisted, private or scheduled), for the sidebar list.
+                            record=uploaded(store.folder(pid)) or {}
+                            on_youtube=None
+                            if record.get('video_id'):
+                                on_youtube='scheduled' if record.get('publish_at') and record.get('privacy')=='private' else record.get('privacy') or 'uploaded'
+                            w['videos'].append({**projects[pid],'status':status,'youtube':on_youtube})
                     return self.json_response(catalog)
                 if path == '/api/job':
                     return self.json_response(jobs.status())
