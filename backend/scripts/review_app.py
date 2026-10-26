@@ -139,7 +139,7 @@ def make_server(port=8765, root=ROOT, directory=None):
                     project_id = query.get('project', [''])[0]
                     done = uploaded(store.folder(project_id)) if project_id else None
                     return self.json_response({**youtube.status(), 'upload': uploads.state, 'uploaded': done})
-                if path in {'/', '/app.js', '/storyboard.js', '/style.css', '/creator.js', '/creator.css', '/progress.js', '/script-fixes.js', '/episode-review.js'}:
+                if path in {'/', '/app.js', '/storyboard.js', '/style.css', '/creator.js', '/creator.css', '/progress.js', '/script-fixes.js', '/episode-review.js', '/page-nav.js'}:
                     return self.file_response(root/'review' / ('index.html' if path=='/' else path[1:]))
                 if path == '/api/config':
                     from backend.llm.gguf_llm import model_status

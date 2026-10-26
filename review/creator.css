@@ -409,3 +409,18 @@ body.theme-dark .danger{background:rgba(196,71,58,.12);border-color:rgba(248,113
 .clarity-score .helper{margin:0}
 .clarity-score.clear{border-color:#2f9e6e;background:rgba(47,158,110,.08)}.clarity-score.good{border-color:#3d8bd9;background:rgba(61,139,217,.08)}
 .clarity-score.work{border-color:#d9a03f;background:rgba(217,160,63,.1)}.clarity-score.poor{border-color:#c4473a;background:rgba(196,71,58,.1)}
+/* A video's page: a bar of section chips under the top bar, and a "Top" button. */
+.page-nav{position:sticky;top:74px;z-index:50;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:-8px 0 16px;padding:8px 0;
+  background:var(--paper);border-bottom:1px solid var(--line)}
+.page-nav::-webkit-scrollbar{display:none}
+.page-nav-chip{flex:none;border:1px solid var(--line);background:var(--white,#fff);color:var(--ink);border-radius:999px;padding:6px 14px;
+  font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.page-nav-chip:hover{border-color:var(--accent)}
+.page-nav-chip.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.page-top{position:fixed;right:24px;bottom:24px;z-index:60;border:1px solid var(--line);background:var(--white,#fff);color:var(--ink);
+  border-radius:999px;padding:10px 16px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.15);cursor:pointer}
+.page-top:hover{border-color:var(--accent)}
+body.theme-dark .page-nav{background:var(--paper)}
+body.theme-dark .page-nav-chip,body.theme-dark .page-top{background:#111a24;border-color:#263548;color:var(--ink)}
+body.theme-dark .page-nav-chip.active{background:var(--accent);border-color:var(--accent);color:#081022}
+@media (max-width:800px){.page-nav{top:64px}.page-top{right:14px;bottom:14px}}
