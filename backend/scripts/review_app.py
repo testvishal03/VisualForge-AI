@@ -230,6 +230,11 @@ def make_server(port=8765, root=ROOT, directory=None):
                         except (ValueError, OSError):
                             continue
                     return self.json_response(runs)
+                script = re.fullmatch(r'/api/projects/([a-f0-9]{12})/script', path)
+                if script:
+                    # The finished video's script in pasteable form, for asking an AI to improve scenes.
+                    from backend.services.script_export import script_text
+                    return self.json_response({'text': script_text(store.load(script[1]))})
                 match = re.fullmatch(r'/api/projects/([a-f0-9]{12})', path)
                 if match:
                     return self.json_response(jobs.present(store.load(match[1])))

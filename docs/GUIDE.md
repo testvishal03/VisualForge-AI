@@ -23,7 +23,8 @@ when something breaks. Everything runs on this computer; no paid service is need
 5. In the studio: **New video → Paste a script**, paste the answer.
 6. Read the **Script check** before you generate (see section 2). Click **Copy fix prompt for AI**,
    paste it into the same AI chat, and paste its answer back into the script box. Repeat until the
-   check is clean (one or two rounds is usual).
+   check is clean (one or two rounds is usual). The **clarity score** (0-100) at the top lets you
+   compare answers from different AI chats for the same episode: keep the higher one.
 7. Generate. Watch the **two-minute preview**, read **Review your episode**, then **Approve & render**.
 8. Check the **SEO check** list in the publish kit, then upload from **Upload to YouTube**
    (section 4). The description already has the series playlist, previous episode and subscribe
@@ -63,7 +64,9 @@ How to get the most out of them when writing (the prompt already asks for all of
   **Add to viewer questions** so the next prompt answers it.
 - **Viewer retention**: shows where viewers *leave* (red scenes) and where they *rewind* (amber
   scenes, often a confusing moment). It appears once a video has enough views (about 100).
-  Fix those scenes in the next episode, or revise and re-upload.
+  **Copy fix prompt for these scenes** copies a prompt with the video's whole script that asks an AI
+  chat to rewrite only those scenes. Paste its answer as a new video in the same series, then
+  replace the old one on YouTube (upload the new one, set the old one to Unlisted).
 
 ## 4. YouTube
 
