@@ -424,3 +424,7 @@ body.theme-dark .page-nav{background:var(--paper)}
 body.theme-dark .page-nav-chip,body.theme-dark .page-top{background:#111a24;border-color:#263548;color:var(--ink)}
 body.theme-dark .page-nav-chip.active{background:var(--accent);border-color:var(--accent);color:#081022}
 @media (max-width:800px){.page-nav{top:64px}.page-top{right:14px;bottom:14px}}
+/* Dark theme: script-check findings stay readable (the error row kept a pale pink background). */
+body.theme-dark .script-check li.error{background:rgba(196,71,58,.16);color:#fecaca}
+body.theme-dark .script-check li.warning{background:rgba(217,160,63,.08)}
+body.theme-dark .script-check .check-good{color:#6ee7b7}
