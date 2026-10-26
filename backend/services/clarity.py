@@ -289,5 +289,9 @@ def for_project(store, workspace, project):
         scenes = document.get('scenes', [])
         issues, summary = review([sentences(s['narration']) for s in scenes], document.get('topic') or project.get('topic') or '', known,
                                  [canvas_text(s['visual']['canvas']) if s.get('visual', {}).get('canvas') else None for s in scenes])
+        from backend.services.visual_clarity import issues as visual_issues
+        for number, scene in enumerate(scenes, 1):
+            if scene.get('visual', {}).get('canvas'):
+                issues = issues + visual_issues(scene['visual']['canvas'], sentences(scene['narration']), number)
         _REVIEWS[key] = {'issues': issues, **summary, 'series_terms': len(known)}
     return _REVIEWS[key]

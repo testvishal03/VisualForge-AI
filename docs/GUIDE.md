@@ -37,6 +37,8 @@ All are on by default. Switch them in **Workspace settings**.
 | Feature | What viewers see | Setting |
 |---|---|---|
 | Clarity check | Nothing directly: warns *you* about terms used before they are explained, acronyms never spelled out, too many new terms in a scene, scenes with no example, scenes starting with "It/This", and sentences too long to follow | always on |
+| Visual check | Nothing directly: warns *you* when a scene's visual has too many labelled items at once, items appearing too fast, labels the narration never mentions, labels too long to read, or spoken numbers not shown | always on |
+| Breathing room | Items set to arrive almost together come in a moment apart, so the eye can follow | always on |
 | Spoken highlights | A box glows the moment the narrator says its label | always on (hand-designed scenes) |
 | Series colours | One colour per idea in every episode, and a small colour key at the top | Colour key |
 | Reminder cards | "Feature = the clues going in · Ep 6" when an episode uses a term an earlier episode taught | Reminder cards |
@@ -110,6 +112,7 @@ One-time setup is in the studio (Upload to YouTube → setup steps). Things to r
 | The prompt sent to the AI | `data/examples/claude-visual-prompt.md` |
 | Series presets and common confusions | `backend/services/series.py` |
 | Clarity check | `backend/services/clarity.py`, shown via `script_check.py` |
+| Visual check, breathing room | `backend/services/visual_clarity.py`, `canvas.py` (`breathe`) |
 | Spoken highlights | `backend/services/canvas.py` (`spoken_highlights`) |
 | Series colours and key | `backend/services/color_key.py` |
 | Reminder cards | `backend/services/reminders.py`, `renderer/src/components/ReminderCard.tsx` |

@@ -185,6 +185,9 @@ def check(text, title=None, known=(), palette=None):
             report.setdefault('layout_fixes', []).extend({'scene': number, 'message': move} for move in moves)
             for problem in layout_issues(clean):
                 issues.append(_issue('warning', f'Layout: {problem}. Ask Claude to move it, or adjust x and y in the visual block.', number))
+            # What is shown can confuse too: too much at once, too fast, unexplained or unreadable labels.
+            from backend.services.visual_clarity import issues as visual_issues
+            issues.extend(visual_issues(clean, sentences(scene.narration), number))
         except CanvasError as exc:
             issues.append(_issue('error', f'Visual block: {exc}.', number))
     report.update(scenes=len(video.scenes), title=video.title)

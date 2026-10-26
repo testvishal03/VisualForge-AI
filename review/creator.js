@@ -29,7 +29,7 @@ function scheduleScriptCheck(){
 }
 /** Problems an AI chat should fix: errors, warnings and clarity notes, minus those fixed here with one click. */
 function fixableIssues(r){
-  return r.issues.filter(i=>!i.fix&&(i.level==='error'||i.level==='warning'||i.message.startsWith('Clarity: ')));
+  return r.issues.filter(i=>!i.fix&&(i.level==='error'||i.level==='warning'||/^(Clarity|Visual): /.test(i.message)));
 }
 /** A follow-up prompt that fixes only the listed problems and returns the whole script in the same format. */
 function fixPrompt(issues,script){
@@ -41,14 +41,16 @@ function fixPrompt(issues,script){
     // With visual blocks every paragraph is one scene; plain scripts may join short paragraphs.
     lines.push(!scene?'Whole script:':script.includes('```visual')?`Scene ${scene} (paragraph ${scene}):`:`Scene ${scene}:`);
     for(const i of list){
-      lines.push(`- ${i.message.replace(/^Clarity: /,'')}`);
+      lines.push(`- ${i.message.replace(/^(Clarity|Visual): /,'')}`);
       if(i.excerpt)lines.push(`  The sentence: "${i.excerpt}"`);
     }
     lines.push('');
   }
   lines.push('How to fix clarity problems: explain a term in the sentence where it is first spoken ("A label is the right answer for one example."),',
     'give new ideas a concrete example with real numbers or an everyday comparison, keep sentences under 25 words, start each paragraph by',
-    'naming its subject, and give every new term a label in that scene\'s visual block. Keep the narration natural and the same length.','',
+    'naming its subject, and give every new term a label in that scene\'s visual block. Keep the narration natural and the same length.',
+    'How to fix visual problems: at most 9 labelled items on screen at once (give earlier ones an "out" when the scene moves on),',
+    'at least 0.6 seconds ("delay") between items appearing, labels of 1-5 words in the narration\'s own words, numbers that are spoken shown on screen.','',
     'Output the whole revised script in the same format (each paragraph followed by its ```visual block, then the ```publish block),',
     'with no comments before or after it.','','Current script:','',script.trim());
   return lines.join('\n');

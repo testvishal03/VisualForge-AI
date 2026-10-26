@@ -923,6 +923,41 @@ def spoken_highlights(elements, beats):
     return elements
 
 
+BREATH, MAX_BREATH = .3, 1.2    # seconds between items that were set to appear together, and the most added
+
+
+def breathe(elements, beats):
+    """Three or more labelled items arriving less than BREATH apart come in BREATH apart instead, so the
+    eye can take each in (at most MAX_BREATH later). Arrows and movers wait for the items they join;
+    every item keeps at least 0.6 s on screen before its exit or the end of the scene."""
+    end = beats[-1]['end'] if beats else math.inf
+    labelled = sorted((row for row in elements if row['type'] in ('box', 'pill', 'ring', 'bar', 'text')
+                       and str(row.get('text') or '').strip() and row.get('size') != 'title'), key=lambda row: row['t'])
+    runs, moved = [], {}
+    for row in labelled:  # runs of items each arriving less than BREATH after the one before
+        if runs and row['t'] - runs[-1][-1]['t'] < BREATH:
+            runs[-1].append(row)
+        else:
+            runs.append([row])
+    for run in runs:
+        if len(run) < 3:
+            continue
+        start = run[0]['t']
+        for k, row in enumerate(run[1:], 1):
+            latest = min(row.get('tOut', math.inf), end) - .6
+            later = min(max(row['t'], start + min(k * BREATH, MAX_BREATH)), latest)
+            if later > row['t']:
+                row['t'] = round(later, 3)
+                if row.get('id'):
+                    moved[row['id']] = row['t']
+    for row in elements:
+        if row['type'] in ('arrow', 'mover'):
+            ends = [moved[e] for e in (row.get('from'), row.get('to')) if isinstance(e, str) and e in moved]
+            if ends and max(ends) + .1 > row['t']:
+                row['t'] = round(min(max(ends) + .1, end - .3), 3)
+    return elements
+
+
 def timed(spec, beats):
     """Replace sentence cues with seconds from the scene start, landing on spoken words when named."""
     def moment(at, delay, word=None):
@@ -960,7 +995,7 @@ def timed(spec, beats):
         if 'dim' in row:
             timed_row['tDim'] = moment(row['dim']['at'], row['dim']['delay'])
         elements.append(timed_row)
-    result = {'elements': spoken_highlights(elements, beats)}
+    result = {'elements': spoken_highlights(breathe(elements, beats), beats)}
     if spec.get('camera'):
         result['camera'] = [{'t': moment(m['at'], m['delay']), 'x': m['x'], 'y': m['y'], 'zoom': m['zoom'], 'dur': m['dur']} for m in spec['camera']]
     return result
