@@ -2001,3 +2001,4 @@ body.theme-dark button:not([class]):hover:not(:disabled), body.theme-dark button
 body.theme-dark { color-scheme: dark; }
 .space-tools { display: flex; gap: 14px; margin: 2px 0 10px 18px; font-size: 12px; }
 .space-tools .text-button { padding: 2px 0; font-size: 12px; }
+.space-empty { margin: 4px 0 4px 18px; font-size: 12px; color: var(--muted); line-height: 1.4; }

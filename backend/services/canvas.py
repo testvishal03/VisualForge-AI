@@ -138,9 +138,16 @@ def normalize_blocks(text):
             continue
         try:
             value, end = decoder.raw_decode(text, match.end() - 1)
+            found = kind(text[match.end() - 1:end])
         except ValueError:
-            continue
-        found = kind(text[match.end() - 1:end])
+            # Broken JSON that is plainly a block ("elements" or "titles" near its start): fence it up to its
+            # closing brace line, or to the end when the AI's answer was cut off, so the error names the scene.
+            opening = text[match.end() - 1:match.end() + 300]
+            found = 'visual' if '"elements"' in opening else 'publish' if '"titles"' in opening else None
+            if not found:
+                continue
+            closing = re.compile(r'^\}[ \t]*$', re.M).search(text, match.end())
+            end = closing.end() if closing else len(text)
         if not found:
             continue
         head = text[position:start]
@@ -249,7 +256,12 @@ def extract(text):
             try:
                 specs[-1] = json.loads(match[1])
             except ValueError as exc:
-                errors.append((len(paragraphs), f'The visual block is not valid JSON ({exc.msg} at line {exc.lineno}).'))
+                if not match[1].rstrip().endswith('}') and not text[match.end():].strip():
+                    errors.append((len(paragraphs), "This visual block is cut off: the AI's answer stopped in the middle of it. "
+                                                    'Ask the AI to "continue the script and the publish block", then paste the whole answer again.'))
+                else:
+                    errors.append((len(paragraphs), f'The visual block is not valid JSON ({exc.msg} at line {exc.lineno}). '
+                                                    'Copy fix prompt for AI below asks the AI to repair it.'))
         position = match.end()
     for paragraph in [p.strip() for p in re.split(r'\n\s*\n', text[position:]) if p.strip()]:
         paragraphs.append(paragraph)

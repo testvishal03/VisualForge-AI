@@ -880,7 +880,7 @@ async function loadSpaces() {
   state.spaces = await api("/api/workspaces");
   $("projects").replaceChildren();
   for (const w of state.spaces.filter((w) => !w.deleted)) {
-    const series = w.kind === "series" && (w.videos || []).length > 0, open = series && expandedSpaces.has(w.id);
+    const series = w.kind === "series", open = series && expandedSpaces.has(w.id);
     const group = element("div", undefined, "space-group" + (open ? " open" : ""));
     const b = element(
       "button",
@@ -909,7 +909,9 @@ async function loadSpaces() {
       arrow.onclick = (e) => { e.stopPropagation(); toggleSpace(w.id); loadSpaces(); };
       group.append(arrow);
     }
-    if (open) {
+    if (open && !(w.videos || []).length)
+      group.append(element("p", "No videos yet. Click New video to make the first one.", "space-empty"));
+    if (open && (w.videos || []).length) {
       const list = element("ol", undefined, "space-videos");
       w.videos.forEach((p, i) => {
         const item = element("li");
@@ -929,6 +931,8 @@ async function loadSpaces() {
         list.append(item);
       });
       group.append(list);
+    }
+    if (open) {
       const tools = element("div", undefined, "space-tools");
       const settings = element("button", "Settings", "text-button"), trash = element("button", "Move to Trash", "text-button danger-text");
       settings.type = trash.type = "button";

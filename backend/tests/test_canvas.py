@@ -45,6 +45,8 @@ class ExtractTests(unittest.TestCase):
     def test_broken_json_is_reported_with_its_scene(self):
         _, _, errors = extract('First paragraph here.\n\n```visual\n{"elements": [\n```')
         self.assertEqual(errors[0][0], 1)
+        self.assertIn('cut off', errors[0][1], 'a block left open at the very end is a cut-off answer')
+        _, _, errors = extract('First paragraph here.\n\n```visual\n{"elements": [}\n```\n\nSecond paragraph here.')
         self.assertIn('not valid JSON', errors[0][1])
 
 
@@ -441,3 +443,22 @@ class ChatCleanupTests(unittest.TestCase):
         text = ("Here's the thing: models only learn from examples.\n\nPart 2 of the data is kept for testing.\n\n"
                 "Sure, a model can memorise answers, so we test it on new data.")
         self.assertEqual(clean_chat_text(text), text)
+
+
+class CutOffAnswerTests(unittest.TestCase):
+    def test_an_answer_cut_off_inside_a_block_says_so(self):
+        from backend.services.script_check import check
+        text = ('Imagine a medical test for a rare disease. A lazy model could predict that everyone is healthy. '
+                'It would be right ninety five times out of a hundred, yet it would miss every sick patient in the test.\n\nCode snippet\n{"elements": [\n'
+                '  {"type": "bar", "x": 760, "y": 400, "w": 400, "h": 80, "text": "95 Healthy", "at": 0},\n  {"type": "headlin')
+        errors = [i for i in check(text, 'Accuracy')['issues'] if i['level'] == 'error']
+        self.assertEqual(len(errors), 1)
+        self.assertIn('cut off', errors[0]['message'])
+        self.assertNotIn('validation error', errors[0]['message'])
+
+    def test_technical_validation_messages_are_put_plainly(self):
+        from backend.services.script_check import plain_error
+        message = ("1 validation error for VideoScript\nscenes.1.narration\n  Value error, narration must end as a complete sentence "
+                   "[type=value_error, input_value='Code snippet {\"elements\"...', input_type=str]")
+        self.assertTrue(plain_error(message, '').startswith('Scene 2 contains part of a visual block'))
+        self.assertEqual(plain_error('Plain words already.', ''), 'Plain words already.')

@@ -169,7 +169,7 @@ def check(text, title=None, known=(), palette=None):
     try:
         video = script_to_video(title, safe, keep_paragraphs=bool(specs))
     except ValueError as exc:
-        issues.insert(0, _issue('error', str(exc)))
+        issues.insert(0, _issue('error', plain_error(str(exc), safe)))
         return report
     document = document_from_video(video, build_direction(video))
     drawn = set()
@@ -268,6 +268,25 @@ def check(text, title=None, known=(), palette=None):
     issues.sort(key=lambda row: (order[row['level']], row['scene'] or 0))
     report['score'] = clarity_score(issues, report.get('clarity'))
     return report
+
+
+def plain_error(message, text):
+    """A validation message in plain words ("Scene 3 does not end with a full sentence: '…'") instead of
+    the technical form ("1 validation error for VideoScript scenes.2.narration Value error, …")."""
+    import re
+    if 'validation error' not in message:
+        return message
+    scene = re.search(r'scenes\.(\d+)\.(\w+)', message)
+    where = f'Scene {int(scene[1]) + 1}' if scene else 'A scene'
+    if 'complete sentence' in message:
+        found = re.search(r"input_value='(.{0,80})", message)
+        if '{' in (found[1] if found else '') or '"elements"' in text[-400:]:
+            return (f"{where} contains part of a visual block, so the AI's answer was probably cut off or a block is broken. "
+                    'Ask the AI to "continue the script and the publish block", then paste the whole answer again.')
+        return f'{where} does not end with a full sentence. End its last sentence with a full stop, question mark or exclamation mark.'
+    if 'at most' in message or 'too long' in message:
+        return f'{where} is too long. Split it into two paragraphs.'
+    return f'{where} could not be read. Check that each paragraph is plain narration followed by its visual block.'
 
 
 def clarity_score(issues, clarity=None):
