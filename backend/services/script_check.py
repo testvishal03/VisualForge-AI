@@ -266,4 +266,18 @@ def check(text, title=None, known=(), palette=None):
     report['clarity'] = {**summary, 'series_terms': len(known)}
     order = {'error': 0, 'warning': 1, 'info': 2}
     issues.sort(key=lambda row: (order[row['level']], row['scene'] or 0))
+    report['score'] = clarity_score(issues, report.get('clarity'))
     return report
+
+
+def clarity_score(issues, clarity=None):
+    """0-100 for comparing drafts of one episode (from different AI chats): 20 off per error, 5 per
+    warning, 2 per clarity or visual note, and up to 20 for technical terms left unexplained."""
+    errors = sum(i['level'] == 'error' for i in issues)
+    warnings = sum(i['level'] == 'warning' for i in issues)
+    notes = sum(i['level'] == 'info' and i['message'].startswith(('Clarity: ', 'Visual: ')) for i in issues)
+    terms = (clarity or {}).get('terms') or 0
+    unexplained = 20 * (1 - (clarity or {}).get('explained', 0) / terms) if terms else 0
+    value = max(0, min(100, round(100 - 20 * errors - 5 * warnings - 2 * notes - unexplained)))
+    return {'value': value, 'errors': errors, 'warnings': warnings, 'notes': notes, 'unexplained': round(unexplained),
+            'label': 'Clear' if value >= 85 else 'Good' if value >= 70 else 'Needs work' if value >= 50 else 'Confusing'}

@@ -26,6 +26,18 @@ DEFAULTS = {
     'GELU': 'jee-loo',
     'CIFAR': 'sigh-far',
     'seq2seq': 'seek-to-seek',
+    # Checked with the voice's phonemizer: without these it says "awk", "awz", "oop", "kly", "in-um"…
+    'AUC': 'A-U-C',
+    'ROC': 'R-O-C',
+    'AWS': 'A-W-S',
+    'OOP': 'O-O-P',
+    'CLI': 'C-L-I',
+    'CI/CD': 'C-I C-D',
+    'enum': 'ee-num',
+    'async': 'A-sink',
+    'venv': 'vee env',
+    'LLaMA': 'lahma',
+    'Bayesian': 'bayzee-un',
 }
 
 MAX_ENTRIES = 200

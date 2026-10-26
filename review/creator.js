@@ -60,6 +60,15 @@ function renderScriptCheck(r){
   const counts=['error','warning'].map(l=>r.issues.filter(i=>i.level===l).length);
   const minutes=r.minutes>=1?`about ${r.minutes} min`:`about ${Math.round(r.minutes*60)} s`;
   box.append(element('h3',r.scenes?`Script check · ${r.scenes} scene${r.scenes===1?'':'s'} · ${minutes} of narration`:`Script check · ${minutes} of narration`));
+  if(r.score&&r.scenes){
+    // One number to compare drafts of the same episode from different AI chats.
+    const s=r.score,tone=s.value>=85?'clear':s.value>=70?'good':s.value>=50?'work':'poor';
+    const line=element('div',undefined,`clarity-score ${tone}`);
+    line.append(element('strong',`Clarity score ${s.value}/100 · ${s.label}`),
+      element('span',` ${[s.errors&&`${s.errors} error${s.errors===1?'':'s'}`,s.warnings&&`${s.warnings} warning${s.warnings===1?'':'s'}`,
+        s.notes&&`${s.notes} clarity note${s.notes===1?'':'s'}`,s.unexplained&&'terms left unexplained'].filter(Boolean).join(' · ')||'nothing to fix'}. Compare drafts from different AI chats: keep the higher score.`,'helper'));
+    box.append(line);
+  }
   if(r.estimate){
     const e=r.estimate,m=Math.max(1,Math.round(e.seconds/60)),p=e.parts,mins=s=>s<90?`${Math.round(s)} s`:`${Math.round(s/60)} min`;
     box.append(element('p',`Generating takes about ${m} min on this computer (visual planning ${mins(p.planning)}, voice ${mins(p.voice)}, rendering ${mins(p.render)}). Edits later re-render only the scenes that change.`,'check-estimate'));
@@ -536,6 +545,24 @@ let youtubeCanComment=false,youtubeCanAnalyze=false;
  * Viewer retention by scene: the curve with scene boundaries, the scenes viewers leave fastest (red)
  * and the scenes they rewind to watch again (amber), each named so you know which scene to fix.
  */
+/** A prompt for any AI chat: real viewers leave or rewind these scenes; rewrite only them, keep the rest. */
+function retentionPrompt(r,byScene,script){
+  const pct=v=>`${Math.round(v*100)}%`,lines=['Real viewers of this YouTube video struggle with some scenes. Rewrite ONLY the scenes listed here so they are',
+    'clearer for beginners, and keep every other paragraph, its ```visual block, and the ```publish block exactly as they are.',''];
+  for(const n of [...new Set([...r.leaves,...r.rewinds])].sort((a,b)=>a-b)){
+    const s=byScene.get(n),why=[];
+    if(r.leaves.includes(n))why.push(`viewers leave here (${pct(s.lost)} of them during this scene): it may be slow, unclear, or use a term without explaining it`);
+    if(r.rewinds.includes(n))why.push(`${pct(s.rewind)} of views jump back to watch it again: it is probably confusing or too fast`);
+    lines.push(`Scene ${n} (paragraph ${n}) "${s.title}": ${why.join('; ')}.`);
+  }
+  lines.push('','How to make a scene clearer: explain each term in the sentence where it is first spoken, give one concrete example with real',
+    'numbers or an everyday comparison, keep sentences under 25 words, ask one question and answer it in the next sentence, and redesign',
+    'that scene\'s visual so it shows one idea at a time (at most 9 labelled items, labels in the narration\'s words, spoken numbers on screen).',
+    'You may split a struggling scene into two paragraphs, each with its own visual block.','',
+    'Output the whole revised script in the same format (each paragraph followed by its ```visual block, then the ```publish block),',
+    'with no comments before or after it.','','Current script:','',script.trim());
+  return lines.join('\n');
+}
 async function loadRetention(item,box){
   box.replaceChildren(element('p','Loading viewer retention…','helper'));
   if(!youtubeCanAnalyze){box.replaceChildren(element('p','To see where viewers leave or rewind, enable "YouTube Analytics API" for your Google Cloud project (same place as YouTube Data API v3), then click Disconnect above and Connect YouTube channel again.','yt-error'));return;}
@@ -564,7 +591,17 @@ async function loadRetention(item,box){
   };
   list('Where viewers leave',r.leaves,s=>`loses ${pct(s.lost)} of viewers (${pct(s.lost_per_minute)} per minute). Check for an unexplained term or a slow passage.`);
   list('Where viewers rewind',r.rewinds,s=>`${pct(s.rewind)} of views jump back here. It may need a clearer explanation or a slower pace.`);
-  if(!r.leaves.length&&!r.rewinds.length)box.append(element('p','No scene stands out: viewers stay evenly through the video.','helper'));
+  if(!r.leaves.length&&!r.rewinds.length){box.append(element('p','No scene stands out: viewers stay evenly through the video.','helper'));return;}
+  // From real viewers to a better script: a prompt that rewrites only the scenes they struggle with.
+  const row=element('div',undefined,'check-ai-fix');
+  const copy=element('button','Copy fix prompt for these scenes','primary');copy.type='button';
+  const note=element('span','Paste the answer as a new video in this series (Paste a script), then replace the old one on YouTube.','helper');
+  copy.onclick=()=>guarded(async()=>{
+    const {text}=await api(`/api/projects/${youtubeProject.id}/script`);
+    try{await navigator.clipboard.writeText(retentionPrompt(r,byScene,text));note.textContent='Copied. Paste it into your AI chat, then paste its answer as a new video in this series.';}
+    catch{note.textContent='Could not copy. Allow clipboard access for this page and try again.';}
+  });
+  row.append(copy,note);box.append(row);
 }
 /** The newest comments on one uploaded video: reply as the channel, or keep a question for the next script. */
 async function loadComments(item,box){
