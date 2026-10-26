@@ -15,8 +15,11 @@ when something breaks. Everything runs on this computer; no paid service is need
 3. Click **Copy Claude prompt**. The **Episode** picker chooses the topic; it defaults to the first
    topic without a video.
 4. Paste the prompt into an AI chat and copy its whole answer. The prompt is plain text, so it works
-   with Claude, ChatGPT or Gemini (free plans are fine). If the answer is cut off, ask it to
-   "continue the script and the publish block".
+   with Claude, ChatGPT, Gemini or Perplexity (free plans are fine). Paste the whole answer as it
+   comes: the studio removes what chat apps add around a script (an opening line, headings like
+   "Scene 1", separator lines, citation numbers like [1], a Sources list, "Let me know if…") and
+   finds the visual blocks whether they appear as ```visual, ```json or under "Code snippet".
+   If the answer is cut off, ask it to "continue the script and the publish block".
 5. In the studio: **New video → Paste a script**, paste the answer.
 6. Read the **Script check** before you generate (see section 2). Click **Copy fix prompt for AI**,
    paste it into the same AI chat, and paste its answer back into the script box. Repeat until the

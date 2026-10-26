@@ -152,7 +152,58 @@ def normalize_blocks(text):
         head = '\n'.join(lines)
         out.append(f"{head.rstrip()}\n\n```{found}\n{text[match.end() - 1:end].strip()}\n```\n")
         position = end
-    return ''.join(out) + text[position:]
+    # 3. With every block fenced, what the chat app added around the narration can go safely. Text with no
+    # blocks is left as written: Markdown notes are converted by their headings (page_script).
+    text = ''.join(out) + text[position:]
+    return clean_chat_text(text) if re.search(r'^```(?:visual|publish)\s*$', text, re.M) else text
+
+
+OPENING = re.compile(r"^(?:sure|certainly|of course|absolutely|great|okay|ok|here(?:'s| is| are)|below is|i(?:'ve| have) (?:written|created|prepared))\b.*$", re.I)
+CLOSING = re.compile(r"^(?:let me know|i hope|hope (?:this|that|it)|feel free|would you like|if you(?:'d| would) like|happy to|want me to|shall i)\b.*$", re.I)
+LABEL_LINE = re.compile(r"^(?:#{1,6}\s.*|\*\*[^*\n]{1,80}\*\*:?|__[^_\n]{1,80}__:?|(?:scene|paragraph|part|section)\s*\d+\b[^.!?\n]{0,60}:?|"
+                        r"(?:narration|voice ?over|script|visual(?: block)?|publish(?: block)?)\s*:?|[-*_]{3,})$", re.I)
+SOURCES = re.compile(r'^\W*(?:sources|references|citations|further reading)\W*$', re.I)
+CITATION = re.compile(r'\s?\[(?:\d+(?:\s*[,–-]\s*\d+)*|\^\d+)\]')
+
+
+def clean_chat_text(text):
+    """The narration as a chat app wrote it, without what it adds around the script: an opening line
+    ("Sure! Here's your script:"), a closing offer ("Let me know if…"), Markdown headings and bold
+    labels ("**Scene 3**"), separator lines, citation markers ([1]) and a trailing Sources list.
+    Fenced blocks are never touched."""
+    pieces = re.split(r'(^```[^\n]*\n.*?^```[ \t]*$)', text, flags=re.S | re.M)
+    last_block = max((i for i, piece in enumerate(pieces) if piece.startswith('```')), default=-1)
+    first_block = min((i for i, piece in enumerate(pieces) if piece.startswith('```')), default=len(pieces))
+    for i, piece in enumerate(pieces):
+        if piece.startswith('```'):
+            continue
+        lines = piece.split('\n')
+        if i > last_block or last_block == -1:
+            # A Sources / References list and the closing offer come after the script.
+            cut = next((n for n, line in enumerate(lines) if SOURCES.match(line.strip())), None)
+            lines = lines[:cut] if cut is not None and last_block != -1 else lines
+            while lines and (not lines[-1].strip() or CLOSING.match(lines[-1].strip())):
+                lines.pop()
+        if i <= first_block:
+            # "Sure! Here's your script:" is chat; "Here's the thing: models…" is narration.
+            def preamble(line):
+                line = line.strip()
+                return bool(OPENING.match(line)) and len(line) < 200 and (
+                    line.endswith(':') or line.endswith('!') and len(line) < 80 or 'script' in line.lower())
+            while lines and (not lines[0].strip() or preamble(lines[0])):
+                lines.pop(0)
+        kept = []
+        for line in lines:
+            if LABEL_LINE.match(line.strip()):
+                continue  # a heading or label of its own, not narration
+            line = CITATION.sub('', line)
+            line = re.sub(r'\*\*([^*\n]+)\*\*|__([^_\n]+)__', lambda m: m[1] or m[2], line)
+            line = re.sub(r'(?<![\w*])\*([^*\n]+)\*(?![\w*])', r'\1', line)
+            line = re.sub(r'^(?:narration|voice ?over)\s*:\s*', '', line, flags=re.I)
+            kept.append(line)
+        pieces[i] = '\n'.join(kept)
+    cleaned = ''.join(pieces)
+    return cleaned + '\n' if text.endswith('\n') and not cleaned.endswith('\n') else cleaned
 
 
 def fence_bare_blocks(text):
