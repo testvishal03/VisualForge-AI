@@ -22,7 +22,8 @@ TITLE_LIMIT, DESCRIPTION_LIMIT, TAGS_LIMIT = 100, 4500, 500   # YouTube: 100, 50
 
 def extract(text):
     """(text without the publish block, parsed block or None, error message or None)."""
-    text = text.replace('\r\n', '\n')
+    from backend.services.canvas import normalize_blocks
+    text = normalize_blocks(text)  # chat apps paste blocks as ```json, unfenced, or under "Code snippet"
     match = FENCE.search(text)
     if match:
         raw, start, end = match[1], match.start(), match.end()

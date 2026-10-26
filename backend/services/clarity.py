@@ -190,7 +190,11 @@ def review(scenes, topic='', known=(), shown=None):
                 if term.casefold() in known:
                     continue
                 if term not in first_use:
-                    if aside:   # a reminder of an earlier episode, or the next episode's teaser
+                    # "the matrix" after "confusion matrix" refers back to it: the last word, after "the" or
+                    # "this" ("Regression predicts a number" is a new idea, not short for logistic regression).
+                    short = (re.search(rf'\b(?:the|this|that|our|its)\s+{re.escape(term)}s?\b', sentence, re.I)
+                             and any(term != t and re.search(rf'\b{re.escape(term)}$', t) for t in first_use))
+                    if aside or short:
                         known.add(term.casefold())
                         continue
                     first_use[term] = (number, sentence)
