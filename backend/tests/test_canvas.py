@@ -419,3 +419,25 @@ class PastedFormatTests(unittest.TestCase):
         from backend.services.canvas import normalize_blocks
         text = 'A dictionary looks like {"name": "Ada"} in Python.\n\n{"something": "else"}\n'
         self.assertEqual(normalize_blocks(text), text)
+
+
+class ChatCleanupTests(unittest.TestCase):
+    def test_what_chat_apps_add_around_a_script_is_removed(self):
+        from backend.services.canvas import clean_chat_text
+        text = ("Sure! Here's your complete script:\n\n## Scene 1: The idea\n\n**Scene 1**\n\n"
+                "Models learn from **many** examples.[1] They improve over *time*.[2, 3]\n\n---\n\n"
+                '```visual\n{"elements": [{"type": "pill", "x": 1, "y": 1, "text": "[2, 3]", "at": 0}], "scenes": [2, 3]}\n```\n\n'
+                "Narration: Then they predict.\n\n**Sources**\n1. https://example.org\n\nLet me know if you'd like changes!")
+        cleaned = clean_chat_text(text)
+        self.assertIn('Models learn from many examples. They improve over time.', cleaned)
+        self.assertIn('"text": "[2, 3]"', cleaned, 'blocks are never touched')
+        self.assertIn('"scenes": [2, 3]', cleaned)
+        self.assertIn('Then they predict.', cleaned)
+        for gone in ('Sure!', '## Scene', '**Scene 1**', '---', 'Sources', 'example.org', 'Let me know', 'Narration:', '[1]'):
+            self.assertNotIn(gone, cleaned, gone)
+
+    def test_real_narration_is_kept(self):
+        from backend.services.canvas import clean_chat_text
+        text = ("Here's the thing: models only learn from examples.\n\nPart 2 of the data is kept for testing.\n\n"
+                "Sure, a model can memorise answers, so we test it on new data.")
+        self.assertEqual(clean_chat_text(text), text)
