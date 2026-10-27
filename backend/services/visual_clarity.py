@@ -47,7 +47,16 @@ def issues(spec, sentences, number):
         found.append(row)
 
     # Unlabelled shapes (a 5 x 5 grid of plain bars) read as one picture; labels and whole diagrams are things.
-    things = [r for r in rows if r.get('type') in THINGS and (r.get('type') not in LABELLED or str(r.get('text') or '').strip())]
+    # A row of three or more short pills at one height is a sentence split into tokens (or a list of tags):
+    # the eye reads it as one picture, built up on purpose, and its words are examples, not labels.
+    lines = {}
+    for r in rows:
+        if r.get('type') == 'pill' and isinstance(r.get('y'), (int, float)) and len(_words(r.get('text'))) <= 2:
+            lines.setdefault(round(r['y'] / 20), []).append(r)
+    in_row = {id(r) for line in lines.values() if len(line) >= 3 for r in line}
+    things = [r for r in rows if r.get('type') in THINGS and id(r) not in in_row
+              and (r.get('type') not in LABELLED or str(r.get('text') or '').strip())]
+    things += [line[0] for line in lines.values() if len(line) >= 3]  # each row counts once, from its first pill
     busiest = max(range(len(sentences) or 1), key=lambda s: sum(_visible(r, s) for r in things))
     crowd = sum(_visible(r, busiest) for r in things)
     if crowd > MAX_ON_SCREEN:
@@ -64,6 +73,8 @@ def issues(spec, sentences, number):
     spoken = {_stem(w) for w in _words(' '.join(sentences))}
     unsaid, long_labels = [], []
     for row in rows:
+        if id(row) in in_row:
+            continue
         label = row.get(LABELLED.get(row.get('type'), ''))
         if not isinstance(label, str) or not label.strip():
             continue

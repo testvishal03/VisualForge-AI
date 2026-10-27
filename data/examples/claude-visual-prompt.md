@@ -14,7 +14,8 @@ Write a narration script for a YouTube explainer video about: <TOPIC>
 Audience: beginners. Length: about <N> words (140 words is about 1 minute).
 
 NARRATION RULES
-- Plain text paragraphs, one teaching point each, 2–4 sentences, under 25 words per sentence.
+- Plain text paragraphs, one teaching point each: 2–4 sentences, 30–55 words in total (never more than 60:
+  the app rejects longer paragraphs), under 25 words per sentence. Split a bigger idea into two paragraphs.
 - Separate paragraphs with a blank line. First paragraph introduces the topic; last is a short recap.
 - Write words, not symbols: "for example" not "e.g.", "versus" not "vs.", "10 million" not "10M", no URLs.
 - Explain every technical term in the sentence where it is first spoken ("A label is the right answer
