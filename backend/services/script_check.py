@@ -11,6 +11,7 @@ import re
 
 from backend.schemas.video_schema import words
 from backend.services.director import sentences
+from backend.services.pronunciation import DEFAULTS
 
 WORDS_PER_MINUTE = 140  # measured: 701 narrated words made 5:05 of video, including pauses
 # Videos with more scenes than this use rule-based visuals; model planning would take ~40 s per scene.
@@ -55,6 +56,7 @@ HAZARDS = [
     (r'^(?:narrator|voice[- ]?over|vo|host|speaker|presenter|scene \d+)\s*:', 'Speaker labels are spoken ("Narrator:" is read aloud)', 'keep only the words to be narrated'),
 ]
 ACRONYM = re.compile(r'\b[A-Z]{2,6}\b')
+SAID = {word.casefold() for word in DEFAULTS}
 SCALE = {'k': 'thousand', 'm': 'million', 'b': 'billion'}
 
 
@@ -210,7 +212,8 @@ def check(text, title=None, known=(), palette=None):
             if size > LONG_SENTENCE:
                 issues.append(_issue('warning', f'Long sentence ({size} words). Shorter sentences give clearer captions and natural pauses.', n, part))
             for acronym in dict.fromkeys(ACRONYM.findall(part)):
-                if read_as_word(acronym, part):
+                # The built-in dictionary already says these its own way ("RAG" as "rag").
+                if acronym.casefold() not in SAID and read_as_word(acronym, part):
                     issue = _issue('info', f'"{acronym}" is read as a word here, not spelled out. If it should be spelled, write {"-".join(acronym)}.', n, part)
                     if not converted:
                         issue['fix'] = {'find': acronym, 'replace': '-'.join(acronym), 'sentence': part}

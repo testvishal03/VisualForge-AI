@@ -38,6 +38,20 @@ DEFAULTS = {
     'venv': 'vee env',
     'LLaMA': 'lahma',
     'Bayesian': 'bayzee-un',
+    # Generative AI terms, checked mid-sentence (the voice reads "LoRA" as "low R-A", "RAG" as
+    # "R-A-G", "FAISS" as "fay-iss", "PaLM" as "pah L-M"). CoT and MoE are left out: matching ignores
+    # case, so "cot" and "Moe" would be spelled too; write "chain of thought", "mixture of experts".
+    'LoRA': 'lora',
+    'QLoRA': 'Q-lora',
+    'RAG': 'rag',
+    'FAISS': 'face',
+    'ViT': 'vit',
+    'PaLM': 'palm',
+    'GloVe': 'glove',
+    'RoPE': 'rope',
+    'SwiGLU': 'swig-loo',
+    'GGUF': 'G-G-U-F',
+    'IDs': 'eye-deez',
 }
 
 MAX_ENTRIES = 200
