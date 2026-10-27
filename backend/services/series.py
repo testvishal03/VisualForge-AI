@@ -14,7 +14,26 @@ PRESETS = {
         'topics': ['What is Generative AI?', 'How Large Language Models Work', 'Tokens and Context Windows', 'Embeddings',
                    'Vector Databases', 'RAG', 'Prompt Engineering', 'Fine-Tuning', 'Tool Calling', 'AI Agents', 'MCP',
                    'Multimodal AI', 'Guardrails and AI Safety', 'Build a RAG Application', 'Build an AI Agent'],
-        'guide': GENERAL_GUIDE,
+        'guide': """- Keep the visual language identical across episodes: yellow = the AI model, cyan = the user's input, prompts and
+  documents, pink = what the model generates, purple = tools and outside systems, green = safe, grounded or correct,
+  red = hallucination, risk or blocked.
+- The model (the LLM) is always a yellow "box" with id "model" and icon "brain"; keep it on screen across scenes with the
+  same id so it stays the main character of the story.
+- Text becomes tokens as a row of small "pill" elements, one per token (show that a long word can split into two).
+  Next-token prediction is a few "bar" elements, one per candidate word with its probability as the label; the chosen
+  one pulses. A context window is a "bracket" over the tokens that fit (or a "grid" with a sliding "window").
+- Prompts and chat replies are "bubble" elements with "typing": true: cyan for the user, pink for the model; code and
+  JSON use "mono": true.
+- Embeddings are "points" on a plot where similar meanings sit close ("cat" next to "kitten", far from "car"); a
+  vector database search is a cyan query point with arrows to its nearest neighbours.
+- RAG is always the same left-to-right pipeline: documents, chunks, embeddings, vector database, retrieved chunks,
+  prompt, model, answer; "mover" packets carry the data along it.
+- Tool calling is a round trip: the model sends a "mono" bubble request to a purple tool "box", and a "mover" brings the
+  result back. An agent is a loop of arrows around the model: plan, act with a tool, observe, repeat.
+- MCP is one app in the middle with a standard plug (a box) to each tool and data source. Guardrails are checks before
+  and after the model; risky content gets a red "BLOCKED" stamp.
+- Contrasts (RAG versus fine-tuning, prompt versus fine-tune, model versus agent) use a "compare" element with a
+  verdict; image generation uses "denoise"; attention between tokens uses "attention".""",
     },
     'machine-learning': {
         'name': 'Machine Learning',
@@ -80,6 +99,23 @@ CONFUSIONS = {
         'Confusion Matrix': 'Many beginners think it is something confusing; the truth is it is a 2 by 2 table counting right and wrong answers by type.',
         'Cross Validation': 'Many beginners trust one train and test split; the truth is one lucky split can mislead, and several rounds give an honest average.',
         'Feature Engineering': 'Many beginners think a better algorithm matters most; the truth is better inputs often improve a model more than a fancier model does.',
+    },
+    'generative-ai': {
+        'What is Generative AI?': 'Many beginners think generative AI looks answers up in a database; the truth is it creates new text or images by predicting likely next pieces from patterns it learned.',
+        'How Large Language Models Work': 'Many beginners think a large language model understands like a person or searches the internet; the truth is it predicts the next token from patterns in its training text, and only sees the web if a tool fetches it.',
+        'Tokens and Context Windows': 'Many beginners think tokens are whole words and the model remembers everything; the truth is tokens are often pieces of words, and anything outside the context window is simply not seen.',
+        'Embeddings': 'Many beginners think an embedding stores the words themselves; the truth is it is a list of numbers, and texts with similar meaning get numbers that sit close together.',
+        'Vector Databases': 'Many beginners think a vector database is keyword search; the truth is it finds text by meaning, returning the stored vectors nearest to the question.',
+        'RAG': 'Many beginners think RAG retrains the model on their documents; the truth is nothing is retrained: the most relevant passages are found at question time and added to the prompt.',
+        'Prompt Engineering': 'Many beginners think prompting is about magic words; the truth is clear instructions, the right context, an example and the wanted format do the work.',
+        'Fine-Tuning': 'Many beginners think fine-tuning is the best way to teach new facts; the truth is it mostly changes style and behaviour, while RAG is better for fresh or private facts.',
+        'Tool Calling': 'Many beginners think the model runs the tool itself; the truth is it only writes a structured request, and the app runs the tool and hands back the result.',
+        'AI Agents': 'Many beginners think an agent is a different, smarter model; the truth is it is a loop around an ordinary model: plan, use a tool, look at the result, repeat until the goal is met.',
+        'MCP': 'Many beginners think MCP is a new AI model; the truth is it is a standard way for AI apps to plug into tools and data, like one shape of plug for every device.',
+        'Multimodal AI': 'Many beginners think the model sees pictures the way we do; the truth is images and sound are turned into tokens or embeddings and processed together with the text.',
+        'Guardrails and AI Safety': 'Many beginners think a safe model needs nothing around it; the truth is guardrails check what goes in and what comes out, and block or fix risky content.',
+        'Build a RAG Application': 'Many beginners think they must train their own model to use their documents; the truth is a RAG app reuses an existing model and only adds search over their documents.',
+        'Build an AI Agent': 'Many beginners think an agent can be trusted to act freely; the truth is a useful agent has a clear goal, a few safe tools and limits on what it may do.',
     },
     'deep-learning': {
         'The Artificial Neuron': 'Many beginners think an artificial neuron is like a brain cell that thinks; the truth is it multiplies inputs by weights, adds them up and applies one simple function.',
