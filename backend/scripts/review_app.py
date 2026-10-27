@@ -47,6 +47,22 @@ def make_server(port=8765, root=ROOT, directory=None):
     uploads = Uploads(youtube)
     token = secrets.token_urlsafe(32)
 
+    def episode_status(pid):
+        """One word for where an episode stands: Draft, Generating, Needs review, Draft ready, Ready..."""
+        p=store.load(pid)
+        status='Draft'
+        if jobs.busy() and jobs.state.get('project')==pid: status='Generating'
+        elif 'long_video' in p:
+            if jobs.artifact_ready(p, p.get('render')): status='Ready'
+            elif jobs.artifact_ready(p, p.get('draft_render')): status='Draft ready'
+            else: status='Chapter review'
+        elif not p['document'] and jobs.present(p)['last_job'].get('status')=='failed': status='Generation failed'
+        elif p['document']:
+            if any(i for i in quality(p['document'])['issues']): status='Needs review'
+            elif jobs.artifact_ready(p,p.get('render')): status='Ready'
+            elif jobs.artifact_ready(p,p.get('draft_render')): status='Draft ready'
+        return status
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
             pass
@@ -139,7 +155,7 @@ def make_server(port=8765, root=ROOT, directory=None):
                     project_id = query.get('project', [''])[0]
                     done = uploaded(store.folder(project_id)) if project_id else None
                     return self.json_response({**youtube.status(), 'upload': uploads.state, 'uploaded': done})
-                if path in {'/', '/app.js', '/storyboard.js', '/style.css', '/creator.js', '/creator.css', '/progress.js', '/script-fixes.js', '/episode-review.js', '/page-nav.js'}:
+                if path in {'/', '/app.js', '/storyboard.js', '/style.css', '/creator.js', '/creator.css', '/progress.js', '/script-fixes.js', '/episode-review.js', '/page-nav.js', '/series-dashboard.js'}:
                     return self.file_response(root/'review' / ('index.html' if path=='/' else path[1:]))
                 if path == '/api/config':
                     from backend.llm.gguf_llm import model_status
@@ -198,18 +214,7 @@ def make_server(port=8765, root=ROOT, directory=None):
                         w['videos']=[]
                         for pid in w['episodes']:
                             if pid not in projects: continue
-                            p=store.load(pid)
-                            status='Draft'
-                            if jobs.busy() and jobs.state.get('project')==pid: status='Generating'
-                            elif 'long_video' in p:
-                                if jobs.artifact_ready(p, p.get('render')): status='Ready'
-                                elif jobs.artifact_ready(p, p.get('draft_render')): status='Draft ready'
-                                else: status='Chapter review'
-                            elif not p['document'] and jobs.present(p)['last_job'].get('status')=='failed': status='Generation failed'
-                            elif p['document']:
-                                if any(i for i in quality(p['document'])['issues']): status='Needs review'
-                                elif jobs.artifact_ready(p,p.get('render')): status='Ready'
-                                elif jobs.artifact_ready(p,p.get('draft_render')): status='Draft ready'
+                            status=episode_status(pid)
                             # Whether it is on YouTube (public, unlisted, private or scheduled), for the sidebar list.
                             record=uploaded(store.folder(pid)) or {}
                             on_youtube=None
@@ -217,6 +222,16 @@ def make_server(port=8765, root=ROOT, directory=None):
                                 on_youtube='scheduled' if record.get('publish_at') and record.get('privacy')=='private' else record.get('privacy') or 'uploaded'
                             w['videos'].append({**projects[pid],'status':status,'youtube':on_youtube})
                     return self.json_response(catalog)
+                series_overview = re.fullmatch(r'/api/workspaces/([a-f0-9]{12})/overview', path)
+                if series_overview:
+                    # The series dashboard; ?live=1 adds current YouTube numbers (one request for the series).
+                    from backend.services.series_overview import overview
+                    workspace = jobs.workspaces.get(series_overview[1], active=False)
+                    present = {p['id'] for p in store.list()}
+                    workspace = {**workspace, 'episodes': [pid for pid in workspace['episodes'] if pid in present]}
+                    live = 'live=1' in (urlsplit(self.path).query or '')
+                    statuses = {pid: episode_status(pid) for pid in workspace['episodes']}
+                    return self.json_response(overview(jobs, store, workspace, statuses, youtube if live else None))
                 if path == '/api/job':
                     return self.json_response(jobs.status())
                 if path == '/api/queue':
