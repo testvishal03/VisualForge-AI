@@ -276,6 +276,15 @@ def plain_error(message, text):
     import re
     if 'validation error' not in message:
         return message
+    # Too long or too short: name every scene with its word count (paragraph n is scene n with visual blocks).
+    sized = [int(n) + 1 for n in re.findall(r'scenes\.(\d+)\.narration\s+Value error, narration must contain 15', message)]
+    if sized:
+        paragraphs = [p for p in re.split(r'\n\s*\n', text.strip()) if p.strip()]
+        counts = [f'scene {n} has {len(words(paragraphs[n - 1]))} words' if n <= len(paragraphs) else f'scene {n}' for n in sized]
+        listed = ', '.join(counts[:-1]) + (' and ' if len(counts) > 1 else '') + counts[-1]
+        return (f'{listed[0].upper()}{listed[1:]}. Each scene needs 15 to 60 words (20 to 45 reads best): shorten '
+                f'{"it" if len(counts) == 1 else "them"}, or split a long one into two paragraphs, each with its own visual block. '
+                'Copy fix prompt for AI below asks the AI to do it.')
     scene = re.search(r'scenes\.(\d+)\.(\w+)', message)
     where = f'Scene {int(scene[1]) + 1}' if scene else 'A scene'
     if 'complete sentence' in message:

@@ -5,7 +5,8 @@ from backend.services.visual_clarity import issues
 
 
 def pill(text, at=0, delay=0, **extra):
-    return {'type': 'pill', 'x': 300, 'y': 300, 'text': text, 'at': at, 'delay': delay, **extra}
+    # Boxes, so that items placed alike are not read as one row of token pills.
+    return {'type': 'box', 'x': 300, 'y': 300, 'text': text, 'at': at, 'delay': delay, **extra}
 
 
 class VisualClarityTests(unittest.TestCase):
@@ -33,6 +34,11 @@ class VisualClarityTests(unittest.TestCase):
         found = self.messages({'elements': [pill('Models learn from all of the data we give them every day')]})
         self.assertTrue(any('Too long to read in a glance' in m for m in found))
         self.assertTrue(all(m.startswith('Visual: ') for m in found))
+
+    def test_a_row_of_token_pills_is_one_picture(self):
+        tokens = [{'type': 'pill', 'x': 300 + 150 * n, 'y': 600, 'text': word, 'at': 0, 'delay': 0.3 * n}
+                  for n, word in enumerate(['the', 'sky', 'is', 'blue', 'un', 'believable', 'Chef', 'Bolt', 'flipped', 'pancakes'])]
+        self.assertEqual(self.messages({'elements': tokens}), [], 'not crowded, not too fast, not unexplained labels')
 
     def test_items_set_to_appear_together_come_in_one_by_one(self):
         rows = [{'type': 'pill', 'text': t, 't': 1.0, 'id': t.lower()} for t in ('Data', 'Model', 'Price')]
