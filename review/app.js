@@ -896,7 +896,8 @@ async function loadSpaces() {
     );
     // Clicking a series opens it and lists its videos; the arrow alone shows or hides the list.
     b.onclick = () => guarded(async () => {
-      if (series) { toggleSpace(w.id, true); await loadSpaces(); }  // the list opens at once, before the video loads
+      // A series opens its dashboard (and its video list); a single-video workspace opens its video.
+      if (series) { toggleSpace(w.id, true); await openSeries(w.id); return; }
       await selectSpace(w.id);
       await loadSpaces();
     });

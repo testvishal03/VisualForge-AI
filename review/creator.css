@@ -428,3 +428,31 @@ body.theme-dark .page-nav-chip.active{background:var(--accent);border-color:var(
 body.theme-dark .script-check li.error{background:rgba(196,71,58,.16);color:#fecaca}
 body.theme-dark .script-check li.warning{background:rgba(217,160,63,.08)}
 body.theme-dark .script-check .check-good{color:#6ee7b7}
+
+/* Series dashboard: one row per episode, needs-attention rows marked. */
+.series-board{margin:0 0 28px;padding:22px;border:1px solid var(--line);border-radius:16px;background:var(--white,#fff)}
+.series-board-head{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap;margin-bottom:14px}
+.series-board-head h2{margin:4px 0 2px;font-size:24px}.series-board-head .helper{margin:0}
+.series-board-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.series-board-filter{margin:0}
+.series-board-scroll{overflow-x:auto}
+.series-board-table{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}
+.series-board-table th{text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:8px;border-bottom:1px solid var(--line)}
+.series-board-table td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.series-board-table tr.needs td:first-child{box-shadow:inset 3px 0 0 #d9a03f}
+.series-board-number{color:var(--muted);width:28px}
+.series-board-title{font-weight:700;text-align:left;padding:0}
+.series-status{font-size:12px;padding:2px 8px;border-radius:10px;background:rgba(127,127,127,.12);white-space:nowrap}
+.series-score{display:inline-block;min-width:34px;text-align:center;font-weight:800;border-radius:8px;padding:2px 6px}
+.series-score.clear{background:rgba(47,158,110,.15);color:#1f7a52}.series-score.good{background:rgba(61,139,217,.15);color:#2a6bb0}
+.series-score.work{background:rgba(217,160,63,.18);color:#8a5a00}.series-score.poor{background:rgba(196,71,58,.15);color:#a8352a}
+.series-attention{color:#a8661a;font-size:12px}
+.series-board-actions{white-space:nowrap}.series-board-actions .text-button{margin-right:10px}
+body.theme-dark .series-board{background:#111a24;border-color:#1e2b3c}
+body.theme-dark .series-attention{color:#fbbf24}
+body.theme-dark .series-score.clear{color:#6ee7b7}body.theme-dark .series-score.good{color:#93c5fd}
+body.theme-dark .series-score.work{color:#fcd34d}body.theme-dark .series-score.poor{color:#fca5a5}
+.check-continue{display:flex;flex-direction:column;gap:6px;margin:12px 0;padding:12px;border:1px dashed var(--line);border-radius:10px}
+.check-continue label{font-weight:700;font-size:13px}.check-continue textarea{width:100%;font-size:13px}.check-continue button{align-self:flex-start}
+.series-board-table td .helper{white-space:nowrap}
+.series-board-filter span{font-size:13px;color:var(--ink);margin-left:0}

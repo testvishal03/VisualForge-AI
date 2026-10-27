@@ -27,6 +27,28 @@ function scheduleScriptCheck(){
     catch{if(seq===scriptCheckSeq)$('script-check').hidden=true;}
   },700);
 }
+/**
+ * Join an AI's "continue" reply to an answer that was cut off. The reply may repeat the end of the answer,
+ * restart the unfinished block, or carry on mid-line; each is joined without duplicating anything.
+ */
+function joinContinuation(first,more){
+  let a=first.replace(/\s+$/,''),b=more.replace(/^\s+/,'');
+  b=b.replace(/^(?:sure|okay|ok|certainly|of course|here(?:'s| is)|continuing|continued)\b[^\n]*\n+/i,'').replace(/^\s+/,'');
+  // 1. The reply repeats the answer's last lines: join where the end of the answer is the start of the reply.
+  for(let i=Math.max(0,a.length-3000);i<=a.length-20;i++){
+    if(b.startsWith(a.slice(i)))return a.slice(0,i)+b;
+  }
+  // 2. The reply starts with text the answer already has: cut the answer where that text last begins.
+  const probe=b.slice(0,80).trim();
+  if(probe.length>=20){const at=a.lastIndexOf(probe);if(at>=0)return a.slice(0,at)+b;}
+  // 3. The reply starts a block again while the answer ends inside one: the unfinished block goes.
+  if(/^(?:```|code snippet|json\b|\{)/i.test(b)){
+    const at=Math.max(...['```visual','```json','Code snippet','{"elements"','{\n  "elements"'].map(s=>a.lastIndexOf(s)));
+    if(at>=0)return `${a.slice(0,at).replace(/\s+$/,'')}\n\n${b}`;
+  }
+  // 4. The reply carries on where the answer stopped (mid-word or mid-line).
+  return /[.!?}\]`]$/.test(a)?`${a}\n\n${b}`:a+b;
+}
 /** Problems an AI chat should fix: errors, warnings and clarity notes, minus those fixed here with one click. */
 function fixableIssues(r){
   return r.issues.filter(i=>!i.fix&&(i.level==='error'||i.level==='warning'||/^(Clarity|Visual): /.test(i.message)));
@@ -106,6 +128,20 @@ function renderScriptCheck(r){
     const all=element('button',`Apply all ${fixes.length} fixes`,'secondary check-fix');
     all.type='button';all.onclick=()=>applyScriptFixes(fixes);
     box.append(all);
+  }
+  if(r.issues.some(i=>/cut off/.test(i.message))){
+    // The AI stopped mid-answer: paste its "continue" reply here instead of re-copying the whole chat.
+    const more=element('div',undefined,'check-continue');
+    const label=element('label','Paste the continuation');label.htmlFor='check-continue-text';
+    const text=element('textarea');text.id='check-continue-text';text.rows=4;
+    text.placeholder='In the same chat, ask: continue the script and the publish block. Paste its reply here.';
+    const join=element('button','Join to the script','primary');join.type='button';
+    join.onclick=()=>{
+      if(!text.value.trim())return;
+      $('studio-script').value=joinContinuation($('studio-script').value,text.value);
+      rememberCreator();updateCreatorInput();scheduleScriptCheck();
+    };
+    more.append(label,text,join);box.append(more);
   }
   const askable=fixableIssues(r);
   if(askable.length){
