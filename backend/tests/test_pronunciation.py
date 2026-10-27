@@ -16,6 +16,10 @@ class PronunciationTests(unittest.TestCase):
         self.assertEqual(respell('Plain words stay.', lexicon), 'Plain words stay.')
         self.assertEqual(respell('ReLU', None), 'ReLU')
 
+    def test_generative_ai_terms(self):
+        self.assertEqual(respell('We fine-tune with LoRA, then store RAG chunks in FAISS.', effective()),
+                         'We fine-tune with lora, then store rag chunks in face.')
+
     def test_workspace_entries_override_built_ins(self):
         self.assertEqual(effective({'relu': 'rel-you'})['relu'], 'rel-you')
         self.assertEqual(effective()['onnx'], DEFAULTS['ONNX'])

@@ -90,13 +90,18 @@ One-time setup is in the studio (Upload to YouTube → setup steps). Things to r
   "Release check passed" means backend tests, renderer checks, studio UI tests and every example
   script are fine.
 - **Back up** `data/editor/` (your projects and series) and `data/youtube/` (sign-in) regularly,
-  for example to an external drive.
+  for example to an external drive. This copies new and changed files only and never deletes
+  (change `E:\` to your drive):
+  ```powershell
+  robocopy data\editor E:\VisualForge-backup\editor /E
+  robocopy data\youtube E:\VisualForge-backup\youtube /E
+  ```
 - **Free disk space**: `backend\.venv\Scripts\python.exe backend\scripts\prune_cache.py --dry-run`
   lists unused narration; run it without `--dry-run` to delete.
 - **After a renderer change** every video re-renders all scenes once; **Update outdated videos**
   in the series does them all.
-- **Go back to a release**: every feature is tagged (`git tag` lists them; this guide was written at
-  v1.21). `git checkout v1.20` returns to an earlier version; `git checkout main` comes back.
+- **Go back to a release**: every feature is tagged (`git tag` lists them; this guide was last updated at
+  v1.36). `git checkout v1.20` returns to an earlier version; `git checkout main` comes back.
 
 ## 6. When something goes wrong
 
@@ -104,7 +109,13 @@ One-time setup is in the studio (Upload to YouTube → setup steps). Things to r
 |---|---|
 | Script check shows an error in a visual block | Copy the error into the AI chat: "fix the visual block of scene N: <error>" |
 | A scene's picture overlaps | The studio moves overlaps itself; remaining ones are listed as Layout warnings: ask the AI to move that element |
-| A word is mispronounced | Workspace settings → Pronunciations: add the word and how it should sound |
+| A word is mispronounced | Workspace settings → Pronunciations: add the word and how it should sound (e.g. `LoRA = lora`). Common AI terms (ReLU, LoRA, RAG, FAISS…) are built in |
+| "One sentence is too long" | A sentence has over 60 words: ask the AI to split it. Gemini sometimes joins a whole paragraph into one sentence |
+| "Scene N has 64 words. Each scene needs 15 to 60 words" | Shorten that paragraph or split it into two (a blank line makes a new scene) |
+| "This visual block is cut off" | The AI's answer stopped early: in the same chat ask "continue exactly where you stopped", then paste the rest in the continuation box |
+| "On screen but never said" / "Too long to read in a glance" | Copy fix prompt for AI, paste into the chat, paste its answer back |
+| A series' settings can't be opened | Click the series in the sidebar; the settings button is there even before its first video |
+| Replacing an old YouTube video | Upload the new one (Schedule, same playlist), then in YouTube Studio set the old one to Unlisted and put "New version: link" first in its description |
 | Generation fails | Open **Error details**; most often a model download or disk space. Retry generation |
 | Studio is slow on the first open | Normal: the language parser loads for about 20 seconds after start |
 | YouTube says "sign in again" | Disconnect, then Connect YouTube channel |
@@ -126,6 +137,9 @@ One-time setup is in the studio (Upload to YouTube → setup steps). Things to r
 | Parts (YouTube chapters) | `backend/services/sections.py`, `backend/services/publishing.py` |
 | Quick check | `backend/services/quiz.py`, `renderer/src/components/Bookends.tsx` |
 | Description, key terms | `backend/services/publishing.py` |
+| How the voice says words | `backend/services/pronunciation.py` (built-in list), `script_check.py` (warnings) |
+| Series dashboard | `backend/services/series_overview.py`, `review/series-dashboard.js` |
+| Script check messages | `backend/services/script_check.py` (`plain_error`) |
 | YouTube and retention | `backend/services/youtube.py`, `backend/services/retention.py` |
 | Studio pages | `review/` (`index.html`, `app.js`, `creator.js`, `storyboard.js`, CSS) |
 
