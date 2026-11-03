@@ -188,22 +188,27 @@ def choose_icon(text, recent=None):
     recent = list(recent or [])
     # Exact match for data in training data
     if re.search(r'\b(training data|data storage|database)\b', text, re.I):
-        return 'database'
+        if not recent or recent[-1] != 'database':
+            return 'database'
     scores = {}
     for pattern, icon in ICON_PATTERNS:
         matches = len(re.findall(pattern, text, re.I))
         if matches:
             penalty = 0
             if recent:
-                if recent[-1] == icon: penalty += 1
-                if len(recent) >= 2 and recent[-2] == icon: penalty += .5
-                if icon in recent[-4:]: penalty += .25
+                if recent[-1] == icon: penalty += 10.0
+                elif len(recent) >= 2 and recent[-2] == icon: penalty += 5.0
+                elif len(recent) >= 3 and recent[-3] == icon: penalty += 2.5
+                elif icon in recent[-5:]: penalty += 1.0
             scores[icon] = matches * 3 - penalty
     if scores:
         candidates = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+        for cand, score in candidates:
+            if not recent or cand != recent[-1]:
+                return cand
         return candidates[0][0]
     for cand in FALLBACK_ICONS:
-        if not recent or cand != recent[-1]:
+        if not recent or cand not in recent[-2:]:
             return cand
     return 'idea'
 
@@ -251,13 +256,29 @@ def _extract_scene(scene, index, total, recent_icons=None):
             kind = 'process'
             items = ['Knowledge Base Search', 'Retrieve Relevant Context', 'Generate Grounded Answer']
             cues = [0, min(1, len(parts)-1), min(2, len(parts)-1)]
-        elif re.search(r'\b(mapped to a token id|mapped to numerical ids|text.*broken into.*tokens|tokenization gives the model|the tokenizer might break)\b', text, re.I):
+        elif re.search(r'\b(mapped to a token id|mapped to numerical ids|text.*(?:broken|split|chops?|chopped|divided).*tokens|tokeniz(?:er|ation).*(?:chops?|breaks?|splits?)|the tokenizer might break)\b', text, re.I):
             kind = 'process'
             items = ['Raw Text Input', 'Tokenizer Subwords', 'Numerical Token IDs']
+            cues = [0, min(1, len(parts)-1), min(2, len(parts)-1)]
+        elif re.search(r'\b(overflow the window|slide out of the window|oldest tokens slide out)\b', text, re.I):
+            kind = 'process'
+            items = ['Long Chat History', 'Window Overflow', 'Oldest Tokens Discarded']
             cues = [0, min(1, len(parts)-1), min(2, len(parts)-1)]
         elif re.search(r'\b(context becomes too large|older messages.*removed|trimming.*summarizing|handle this in different ways)\b', text, re.I):
             kind = 'process'
             items = ['Message Trimming', 'History Summarization', 'Selective Retrieval']
+            cues = [0, min(1, len(parts)-1), min(2, len(parts)-1)]
+        elif re.search(r'\b(?:window|context|container)\s+(?:holds|contains|includes)[\s\S]*(?:prompt|chat|history|reply|messages)\b|\b(?:prompt|system instructions)[\s\S]*(?:plus|and)[\s\S]*(?:chat|reply|response)\b', text, re.I):
+            kind = 'components'
+            items = ['User Prompt', 'Chat History', 'Model Reply']
+            cues = list(range(min(len(items), max(1, len(parts)))))
+        elif re.search(r'\b(?:truncat\w*|cut\w* oldest|quietly cut)[\s\S]*(?:summaris\w*|summariz\w*|compress\w*|squeeze)\b|\b(?:trimming|summarizing|handling overflow)\b', text, re.I):
+            kind = 'comparison'
+            items = ['Message Truncation', 'Chat Summarisation']
+            cues = [0, min(1, len(parts)-1)]
+        elif re.search(r'\b(lost in the middle|details buried in the middle|start or end of your prompt)\b', text, re.I):
+            kind = 'timeline'
+            items = ['Prompt Start (High Attention)', 'Middle Context (Lost in Middle)', 'Prompt End (High Attention)']
             cues = [0, min(1, len(parts)-1), min(2, len(parts)-1)]
         elif re.search(r'\b(tell me about python|who created it|follow a conversation|you ask one question.*assistant replies)\b', text, re.I):
             kind = 'timeline'
@@ -333,11 +354,25 @@ def _extract_scene(scene, index, total, recent_icons=None):
             cues = []
 
     if items and kind in {'neural_net','components','process','comparison','cycle','timeline'}:
-        normalize=lambda s:' '.join(re.findall(r'\w+',s.casefold()))
-        if any(normalize(label) not in normalize(scene.narration) for label in items):
-            # Preserve literal sentence-based diagrams, replacing keyword template inventions.
+        normalize = lambda s: ' '.join(re.findall(r'\w+', s.casefold()))
+        full_text = normalize(scene.headline + ' ' + scene.narration)
+        full_words = set(full_text.split())
+        def is_grounded(label):
+            clean = normalize(label)
+            if clean in full_text:
+                return True
+            words_in_label = [w for w in re.findall(r'\w+', clean) if len(w) > 2]
+            if not words_in_label:
+                return True
+            for w in words_in_label:
+                stem = w[:5] if len(w) >= 6 else w
+                if any(fw.startswith(stem) or (len(fw) >= 6 and stem.startswith(fw[:5])) for fw in full_words):
+                    return True
+            return False
+
+        if not all(is_grounded(label) for label in items):
             if not all(any(part.startswith(label.rstrip('...')) for part in parts) for label in items):
-                kind,items,cues='explanation',[],[]
+                kind, items, cues = 'explanation', [], []
     icon = choose_icon(text, recent_icons)
     if items and len(cues) != len(items):
         cues = [min(idx, len(parts)-1) for idx in range(len(items))]
@@ -347,7 +382,7 @@ def _extract_scene(scene, index, total, recent_icons=None):
     return res
 
 
-def direct_scene(scene, index, total, recent_icons=None):
+def direct_scene(scene, index, total, recent_icons=None, recent_transitions=None):
     visual = _extract_scene(scene, index, total, recent_icons)
     parts = sentences(scene.narration)
     text = scene.narration
@@ -381,21 +416,57 @@ def direct_scene(scene, index, total, recent_icons=None):
         visual = topic_plan
     visual['variant'] = index % 2
     visual['icons'] = [choose_icon(item, recent_icons) for item in visual['items']]
-    visual['transition'] = 'slide' if visual['kind']=='process' and index%3==1 else 'fade'
-    visual['motion'] = {'process':'assemble','components':'assemble','relationship':'focus',
-                        'comparison':'focus','timeline':'reveal','neural_net':'flow',
-                        'code':'reveal','stat_card':'reveal','cycle':'flow','quote':'focus','analogy':'focus'}.get(visual['kind'],'flow')
+    visual['transition'] = choose_transition(visual['kind'], index, recent_transitions)
+    visual['motion'] = {
+        'process': 'assemble',
+        'components': 'assemble',
+        'relationship': 'focus',
+        'comparison': 'focus',
+        'timeline': 'reveal',
+        'neural_net': 'flow',
+        'code': 'reveal',
+        'stat_card': 'reveal',
+        'cycle': 'flow',
+        'quote': 'focus',
+        'analogy': 'focus',
+        'example': 'reveal',
+        'explanation': ['flow', 'assemble', 'focus', 'reveal'][index % 4],
+    }.get(visual['kind'], 'flow')
     return visual
+
+
+def choose_transition(kind, index, previous_transitions=None):
+    if index == 0 or kind in {'title', 'takeaway'}:
+        return 'fade'
+    preferred = {
+        'process': 'slide',
+        'timeline': 'slide',
+        'comparison': 'wipe',
+        'relationship': 'wipe',
+        'neural_net': 'zoom',
+        'example': 'zoom',
+        'components': 'slide' if index % 2 == 1 else 'wipe',
+        'quote': 'fade',
+        'cycle': 'slide',
+        'explanation': ['fade', 'slide', 'wipe', 'zoom'][index % 4],
+    }.get(kind, 'fade')
+    if previous_transitions and len(previous_transitions) >= 2:
+        if previous_transitions[-1] == preferred and previous_transitions[-2] == preferred:
+            options = [t for t in ['fade', 'slide', 'wipe', 'zoom'] if t != preferred]
+            preferred = options[index % len(options)]
+    return preferred
 
 
 def build_direction(video):
     from backend.services.lesson_quality import improve_visual
     scenes = []
     recent_icons = []
+    recent_transitions = []
     for i, s in enumerate(video.scenes):
-        d = direct_scene(s, i, len(video.scenes), recent_icons)
+        d = direct_scene(s, i, len(video.scenes), recent_icons, recent_transitions)
         d = improve_visual(s, d, scenes)
         recent_icons.append(d.get('icon', 'idea'))
+        recent_transitions.append(d.get('transition', 'fade'))
         scenes.append({'id': s.id, **d})
     for previous, current in zip(scenes, scenes[1:]):
         if previous['kind']==current['kind']: current['variant']=1-previous['variant']

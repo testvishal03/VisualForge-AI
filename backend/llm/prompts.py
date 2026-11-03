@@ -133,7 +133,7 @@ def build_video_prompt(topic: str, target_duration_minutes: float = 2.0, audienc
     return f'''Plan a {target_duration_minutes:g}-minute educational video for a {audience} audience.
 Topic: {json.dumps(topic, ensure_ascii=False)}
 Create exactly {count} DIFFERENT teaching points, one per scene. The fixed scene count is the duration budget.
-{order}{structure_hint} Each point must answer one useful viewer question and add new information. Move from a concrete problem to the mechanism, a worked example, and a useful conclusion. Reuse the same example where it helps connect adjacent points. Include a specific person doing a specific everyday task. Do not add separate lessons about other techniques mentioned in the accuracy guidance.
+{order}{structure_hint} Open scene 1 with an engaging viewer question or relatable hook. Each point must answer one useful viewer question and add new information. Move from a concrete problem to the mechanism with cause-and-effect reasoning, a worked example with tangible inputs, and a useful conclusion. Reuse the same example where it helps connect adjacent points. Include a specific person doing a specific everyday task. Do not add separate lessons about other techniques mentioned in the accuracy guidance.
 {factual_guidance(topic)}
 Return ONLY one JSON object with exactly three keys: "title", "topic", "scenes". Each key appears ONCE. Put ALL scenes inside ONE "scenes" array. Never add a second array or repeat the "scenes" key.
 "topic" must exactly equal {json.dumps(topic, ensure_ascii=False)}.
