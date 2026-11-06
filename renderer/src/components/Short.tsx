@@ -5,7 +5,7 @@ import {Caption} from './Caption';
 import {SceneAudio} from './SceneAudio';
 import {BG, COLORS, contentBox, reveal, textWidth} from '../canvas';
 
-export type ShortSpec = {hook: string; title?: string};
+export type ShortSpec = {hook: string; topic?: string; title?: string};
 export type ShortProps = {videoData: VideoData; short: ShortSpec};
 
 /** A short's scenes back to back: each scene's narration plus a small breath. */
@@ -45,15 +45,16 @@ export function Short({videoData, short}: ShortProps) {
     <svg width={1080} height={1920} style={{position: 'absolute', left: 0, top: 0}}>
       <StageBackground id="short-dots" dot={1.8} tile={45} width={1080} height={1920}/>
     </svg>
-    {/* Hook and episode title stack, so a three-line hook pushes the title down instead of overlapping it. */}
-    <div style={{position: 'absolute', left: 40, right: 40, top: 140, height: 380, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: 26}}>
-      <div style={{padding: '0 30px', textAlign: 'center', color: '#ffffff', fontSize: short.hook.length > 40 ? 78 : 92,
+    {/* Name the clip's specific idea before the curiosity hook; the episode title can be too broad. */}
+    <div style={{position: 'absolute', left: 40, right: 40, top: 105, height: 455, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: 24}}>
+      <div style={{padding: '12px 24px', border: `2px solid ${COLORS.cyan}`, borderRadius: 28, background: '#071522', textAlign: 'center', color: COLORS.cyan,
+        fontSize: Math.min(46, 960/Math.max(1, textWidth((short.topic ?? scenes[0]?.headline ?? videoData.title ?? '').toUpperCase(), 1)*1.1)),
+        fontWeight: 900, lineHeight: 1.08, letterSpacing: 1, maxWidth: 980}}>
+        {(short.topic ?? scenes[0]?.headline ?? videoData.title ?? 'Today’s idea').toUpperCase()}
+      </div>
+      <div style={{padding: '0 30px', textAlign: 'center', color: '#ffffff', fontSize: short.hook.length > 40 ? 72 : 84,
         fontWeight: 900, lineHeight: 1.08, letterSpacing: -2, opacity: hook, transform: `translateY(${(1 - hook)*30}px)`, textShadow: '0 6px 24px #000c'}}>
         {short.hook}
-      </div>
-      <div style={{textAlign: 'center', color: COLORS.cyan, fontWeight: 800, letterSpacing: 2,
-        fontSize: Math.min(34, 980/Math.max(1, textWidth(videoData.title ?? '', 1)*1.15)), whiteSpace: 'nowrap'}}>
-        {(videoData.title ?? '').toUpperCase()}
       </div>
     </div>
     {scenes.map((scene, i) => <Sequence key={scene.id} from={starts[i]} durationInFrames={shortFrames(scene, fps)}>

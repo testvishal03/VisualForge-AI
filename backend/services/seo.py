@@ -90,8 +90,8 @@ def shorts(specs):
     clean = []
     for index, spec in enumerate(specs, 1):
         where = f'short {index}'
-        if not isinstance(spec, dict) or set(spec) - {'scenes', 'hook', 'title'} or 'scenes' not in spec or 'hook' not in spec:
-            raise ValueError(f'{where} is {{"scenes": [3, 4], "hook": "a punchy question or claim", "title": "..."}}')
+        if not isinstance(spec, dict) or set(spec) - {'scenes', 'hook', 'title', 'topic'} or 'scenes' not in spec or 'hook' not in spec:
+            raise ValueError(f'{where} is {{"scenes": [3, 4], "topic": "the specific idea explained", "hook": "a punchy question or claim", "title": "..."}}')
         scenes = spec['scenes']
         if not isinstance(scenes, list) or not 1 <= len(scenes) <= 3 or any(type(n) is not int or n < 1 for n in scenes) \
                 or scenes != list(range(scenes[0], scenes[0] + len(scenes))):
@@ -100,6 +100,10 @@ def shorts(specs):
         if not isinstance(hook, str) or not 3 <= len(hook) <= 70:
             raise ValueError(f'{where}: hook must be 3 to 70 characters')
         row = {'scenes': scenes, 'hook': hook.strip()}
+        if spec.get('topic'):
+            if not isinstance(spec['topic'], str) or not 3 <= len(spec['topic'].strip()) <= 64:
+                raise ValueError(f'{where}: topic must be 3 to 64 characters')
+            row['topic'] = re.sub(r'\s+', ' ', spec['topic']).strip()
         if spec.get('title'):
             if not isinstance(spec['title'], str) or len(spec['title']) > TITLE_LIMIT:
                 raise ValueError(f'{where}: title must be at most {TITLE_LIMIT} characters')

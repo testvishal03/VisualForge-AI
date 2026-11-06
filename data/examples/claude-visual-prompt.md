@@ -147,10 +147,13 @@ After the last visual block, add ONE block that the app uses for publishing (it 
 - hook: {"line": "Can a computer learn without being given rules?", "scene": number} — the cold open, spoken in the first
   seconds before the channel welcome, over the finished visual of "scene". One curiosity question or surprising claim
   of at most 12 words that the video answers; "scene" is the most striking visual (often the same as the thumbnail's).
-- shorts: 2-3 vertical YouTube Shorts cut from this video: [{"scenes": [3, 4], "hook": "...", "title": "..."}].
+- shorts: 2-3 vertical YouTube Shorts cut from this video: [{"scenes": [3, 4], "topic": "Why tokens split text", "hook": "...", "title": "..."}].
   Each uses 1-3 CONSECUTIVE scenes (15-60 seconds of narration) that make sense on their own, start strong and
-  end on a payoff. "hook" is the big line shown at the top: a curiosity question or surprising claim under 50
-  characters ("Why computers don't need rules"). "title" is the Short's YouTube title with #Shorts.
+  end on a payoff. The first spoken sentence must name the subject and make sense without the full video; rewrite
+  connective openings ("So", "That is why", "Now") so the clip stands alone. "topic" is a plain, specific label
+  for exactly what this Short explains (for example, "How context windows work"), not the full episode title.
+  It appears prominently on screen before the hook. "hook" is a curiosity question or surprising claim under 50
+  characters that is clearly about that topic. "title" is the Short's YouTube title with #Shorts.
 - parts: the video's 3-5 parts, used as its YouTube chapters:
   [{"title": "The big idea", "from": 1}, {"title": "Gradient descent", "from": 4}, {"title": "Recap", "from": 9}].
   "from" is the scene number where the part starts (the first is 1); titles are 1-3 words, at most 24 characters,

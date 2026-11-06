@@ -38,6 +38,13 @@ class LocalHTTPServer(ThreadingHTTPServer):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
 
+    def handle_error(self, request, client_address):
+        import sys
+        exc = sys.exception()
+        if isinstance(exc, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
 
 def make_server(port=8765, root=ROOT, directory=None):
     store = EditorStore(directory or root/'data/editor')
@@ -126,6 +133,9 @@ def make_server(port=8765, root=ROOT, directory=None):
                         break
                     self.wfile.write(chunk)
                     remaining -= len(chunk)
+
+        def do_HEAD(self):
+            self.do_GET()
 
         def do_GET(self):
             if not self.allowed():

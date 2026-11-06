@@ -206,7 +206,9 @@ def make_shorts(jobs, project, out, data, render, specs):
             made.append({'skipped': f"Short {number}: longer than {SHORT_MAX_SECONDS} seconds"})
             continue
         props = out/f'short-{number}-props.json'
-        write_json_atomic(props, {'videoData': {**data, 'scenes': scenes}, 'short': {'hook': spec['hook'], **({'title': spec['title']} if spec.get('title') else {})}})
+        write_json_atomic(props, {'videoData': {**data, 'scenes': scenes}, 'short': {'hook': spec['hook'],
+            **({'topic': spec['topic']} if spec.get('topic') else {}),
+            **({'title': spec['title']} if spec.get('title') else {})}})
         pending, final = out/f'short-{number}.pending.mp4', out/f'short-{number}.mp4'
         try:
             render(['render', 'VisualForgeShort', pending, f'--props={props}'], 'shorts')
@@ -214,7 +216,8 @@ def make_shorts(jobs, project, out, data, render, specs):
         except (RuntimeError, OSError) as exc:
             made.append({'skipped': f'Short {number} could not be rendered: {str(exc)[:120]}'})
             continue
-        made.append({'file': f'publish/short-{number}.mp4', 'sha256': file_hash(final), 'hook': spec['hook'], 'scenes': spec['scenes']})
+        made.append({'file': f'publish/short-{number}.mp4', 'sha256': file_hash(final), 'hook': spec['hook'],
+                     **({'topic': spec['topic']} if spec.get('topic') else {}), 'scenes': spec['scenes']})
     return made
 
 
@@ -260,7 +263,8 @@ def present(jobs, project, result):
     for number, short in enumerate(record.get('shorts') or [], 1):
         target = (base/short['file']).resolve() if short.get('file') else None
         if target and target.is_relative_to(base) and target.is_file() and file_hash(target) == short['sha256']:
-            shorts.append({'url': f"/media/{project['id']}/short/{number}?v={short['sha256'][:12]}", 'hook': short['hook'], 'scenes': short['scenes']})
+            shorts.append({'url': f"/media/{project['id']}/short/{number}?v={short['sha256'][:12]}", 'hook': short['hook'],
+                           **({'topic': short['topic']} if short.get('topic') else {}), 'scenes': short['scenes']})
         elif short.get('skipped'):
             shorts.append({'note': short['skipped']})
     result['publish']['shorts'] = shorts

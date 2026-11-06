@@ -471,7 +471,9 @@ function renderShorts(kit,project){
     const item=element('figure');
     if(short.url){
       const video=element('video');video.src=short.url+'#t=0.8';video.controls=true;video.preload='metadata';item.append(video);
-      const caption=element('figcaption');caption.append(element('strong',short.hook));
+      const caption=element('figcaption');
+      if(short.topic)caption.append(element('strong',short.topic));
+      caption.append(element('span',short.hook,'helper'));
       const link=element('a','Download','secondary');link.href=short.url;link.download=`${stem}-short-${i+1}.mp4`;caption.append(link);
       item.append(caption);
     }else item.append(element('p',short.note||'Short not available','helper'));
