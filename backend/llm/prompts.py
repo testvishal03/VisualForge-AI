@@ -146,7 +146,7 @@ def build_scene_prompt(topic: str, scene: dict, field: str, body: str = "", word
         return f'''Write a short on-screen caption for this teaching point:
 {scene['point']}
 Audience: {json.dumps(audience)}.
-Use 8 to 12 words in one sentence. Maximum 180 characters.
+State the key idea in plain English, naming the concept and what it does or changes. Use 8 to 12 words in one sentence. Avoid vague pronouns, filler, and a caption that merely repeats the scene title. Maximum 180 characters.
 Return JSON with one key, like {{"body": ""}}, filling the string with your caption.'''
     if field != "narration":
         raise ValueError("Scene drafting field must be body or narration")
@@ -163,7 +163,7 @@ Previous explanation: {json.dumps(previous_narration, ensure_ascii=False)}
 Connect this point to the preceding explanation. Reuse its concrete example when relevant and avoid repeating its definition. Explain only the current point; later points have their own scenes.
 Explain this one point: {scene['point']}
 On-screen caption: {body}
-Write {sentence_count} short spoken sentences, totaling {word_range[0]} to {word_range[1]} words. This word budget controls the video duration. Teach this point directly with useful detail: name the concrete input or situation, explain what changes and WHY, then give its observable consequence. Define a new technical term in plain language before using it. A worked example should show a small input, the operation, and the resulting output; mark hypothetical numbers as illustrative. If an analogy helps, state where it stops matching the real mechanism. Do not restate the caption or add rhetorical filler. Fit the existing word budget; depth comes from a specific cause and example, not extra words. For actual sequential steps, use First, Next, and Finally when accurate; do not force unrelated ideas into steps. Describe possible benefits using "can" or "may". Stop when this point is explained.
+Write {sentence_count} short spoken sentences, totaling {word_range[0]} to {word_range[1]} words. This word budget controls the video duration. Teach this point directly with useful detail: name the concrete input or situation, explain what changes and WHY, then give its observable consequence. Make the subject explicit in each sentence so the visuals never need a vague "it" or "this" to explain what is happening. Define a new technical term in plain language before using it. A worked example should show a small input, the operation, and the resulting output; mark hypothetical numbers as illustrative. If an analogy helps, state where it stops matching the real mechanism. Do not restate the caption or add rhetorical filler. Fit the existing word budget; depth comes from a specific cause and example, not extra words. For actual sequential steps, use First, Next, and Finally when accurate; do not force unrelated ideas into steps. Describe possible benefits using "can" or "may". Stop when this point is explained.
 Return JSON with exactly one key: {{"narration": ""}}, filling the string with your spoken paragraph.'''
 
 

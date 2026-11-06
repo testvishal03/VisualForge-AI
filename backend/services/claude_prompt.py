@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = ROOT / 'data/examples/claude-visual-prompt.md'
-WORDS_PER_MINUTE = 140
+WORDS_PER_MINUTE = 135  # match the studio's spoken-duration estimate
 
 
 def rules():
@@ -15,12 +15,14 @@ def rules():
     return text.split('\n---\n', 1)[1].strip()
 
 
-def episode_prompt(topic, minutes=4, playlist=None, topics=(), audience='beginners', series=None, questions=''):
+def episode_prompt(topic, minutes=7, playlist=None, topics=(), audience='beginners', series=None, questions=''):
     """The full prompt for `topic`; with a playlist, Claude also gets the episode's place in the series."""
     topic = topic.strip()
-    words = max(150, min(1600, round(minutes * WORDS_PER_MINUTE)))
+    words = max(150, round(minutes * WORDS_PER_MINUTE))
+    minimum_paragraph_words = max(30, (words + 119) // 120)  # scripts are limited to 120 scenes
     body = rules().replace('<TOPIC>', topic).replace('Audience: beginners.', f'Audience: {audience}.')
-    body = body.replace('about <N> words (140 words is about 1 minute)', f'about {words} words (about {minutes:g} minutes)')
+    body = body.replace('about <N> words (135 words is about 1 minute)', f'about {words} words (about {minutes:g} minutes)')
+    body = body.replace('30–55 words in total', f'{minimum_paragraph_words}–55 words in total')
     topics = [t.strip() for t in topics if t.strip()]
     confusion = confusion_block(topic, series, questions)
     if not playlist or not topics:

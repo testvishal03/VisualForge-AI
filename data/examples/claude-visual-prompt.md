@@ -11,7 +11,7 @@ that form too, so either way works.
 ---
 
 Write a narration script for a YouTube explainer video about: <TOPIC>
-Audience: beginners. Length: about <N> words (140 words is about 1 minute).
+Audience: beginners. Length: about <N> words (135 words is about 1 minute).
 
 NARRATION RULES
 - Plain text paragraphs, one teaching point each: 2–4 sentences, 30–55 words in total (never more than 60:
@@ -46,7 +46,12 @@ boxes. Never reuse the same arrangement twice in a row. Use short on-screen labe
 summarise the idea. Every element appears when its sentence is spoken, so build the picture up step by step.
 Label the things the narration talks about with the words it uses ("Learning rate", "Agent", "Test data"):
 a labelled element glows each time the narrator says its name, so viewers always know what is meant.
-Give every new term a scene teaches its own label on screen.
+Give every new term a scene teaches its own label on screen. Clarity comes before decoration: each scene must make
+its one teaching point obvious at a glance. Show the actual objects, steps, values, or before-and-after result
+named in the narration; use arrows to show only relationships the narration explains. Label a non-obvious arrow
+with the action (for example, "splits into" or "updates"). Prefer a small concrete example over decorative icons,
+and never add unsupported values, causes, or outcomes. Keep related labels near the visual they name and leave
+enough space to read them on a phone.
 
 Canvas: 1920 x 1080 pixels, origin top-left. Keep everything between x 80–1840 and y 140–930
 (the caption bar sits below y 950; the top 120 px hold the title tag).

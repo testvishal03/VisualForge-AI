@@ -380,11 +380,11 @@ def make_server(port=8765, root=ROOT, directory=None):
                     from backend.services.series import recognise
                     workspace = jobs.workspaces.get(prompt_match[1])
                     topic = body.get('topic') or workspace.get('next_topic') or workspace.get('upcoming_topic') or (workspace.get('topics') or [None])[0]
-                    minutes = body.get('minutes', 4)
+                    minutes = body.get('minutes', 7)
                     if not isinstance(topic, str) or not topic.strip() or len(topic) > 200:
                         raise ValueError('Choose a topic for the episode.')
-                    if type(minutes) not in (int, float) or not 1 <= minutes <= 12:
-                        raise ValueError('Choose a length from 1 to 12 minutes.')
+                    if type(minutes) not in (int, float) or not 1 <= minutes <= 30:
+                        raise ValueError('Choose a length from 1 to 30 minutes.')
                     topics = workspace.get('topics') or []
                     return self.json_response({'topic': topic.strip(), 'prompt': episode_prompt(topic, minutes, workspace.get('name') if topics else None, topics, workspace.get('audience', 'beginners'), workspace.get('series_style') or recognise(topics), workspace.get('viewer_questions', '')),
                                                'episode': next((i + 1 for i, t in enumerate(topics) if t.casefold() == topic.strip().casefold()), None), 'total': len(topics)})

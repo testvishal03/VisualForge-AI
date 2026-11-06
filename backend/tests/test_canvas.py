@@ -379,6 +379,14 @@ class AnimationActionTests(unittest.TestCase):
 
 
 class EpisodePromptTests(unittest.TestCase):
+    def test_copy_prompt_defaults_to_seven_minutes_and_supports_thirty(self):
+        from backend.services.claude_prompt import episode_prompt
+        prompt = episode_prompt('Tokens')
+        self.assertIn('about 945 words (about 7 minutes)', prompt)
+        long_prompt = episode_prompt('Tokens', 30)
+        self.assertIn('about 4050 words (about 30 minutes)', long_prompt)
+        self.assertIn('34–55 words in total', long_prompt)
+
     def test_the_prompt_places_the_episode_in_its_playlist(self):
         from backend.services.claude_prompt import episode_prompt
         from backend.services.workspaces import MACHINE_LEARNING_TOPICS as topics
