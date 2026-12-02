@@ -17,6 +17,57 @@ First-time setup (Python 3.12 environment, model downloads, `npm install`) is un
 
 ## Hand-designed scene visuals (best quality)
 
+The studio's copied prompt now combines master teaching/rendering rules, series context, and topic
+context. RAG's shared lesson configuration is `data/curriculum/rag.json`: it uses a clearly fictional
+leave policy (20 annual days, 10 sick days, a 5-day carry-forward limit, and an 8-unused-day example).
+The same facts feed local generation. The recommended scene sequence adapts to the requested length;
+word counts estimate speech length, while actual audio determines the finished runtime.
+
+For a separate production draft with validated scene checkpoints, run:
+
+```powershell
+backend\.venv\Scripts\python.exe backend\scripts\production_script.py --generate --topic RAG --minutes 7 --output data\runs\rag-production\script.txt --report data\runs\rag-production\validation.json
+```
+
+CPU generation can be slow. Each scene is validated and saved separately; rerunning the same command
+reuses accepted checkpoints. Existing output scripts are never overwritten. Inspect and approve a
+completed script before importing it into the studio. This command does not publish or upload videos.
+
+Validate a generated script, optionally using actual sentence timestamps from a completed render:
+
+```powershell
+backend\.venv\Scripts\python.exe backend\scripts\production_script.py --input data\runs\rag-production\script.txt --topic RAG --report data\runs\rag-production\review.json
+```
+
+Add `--measured-props data\editor\PROJECT_ID\draft-props.json` for measured timing, including pauses.
+Add `--repair --output NEW_SCRIPT_PATH` to request bounded, isolated repairs from the installed model.
+Only structurally valid repaired outputs are written; unresolved failures remain in the report.
+Use `--compatibility` to retain legacy metadata/style limits. Strict production requires complete
+paragraph/visual pairing and publishing metadata, validates scene references, cue words, geometry,
+and animation timing, and never silently clamps an invalid sentence index. Parser capabilities
+remain the source of truth. The production report separates deterministic findings from editorial
+review; factual accuracy and teaching quality still require review, even when structural checks pass.
+
+Script import and the studio quality review also show canvas animation warnings. Newly imported
+complete production scripts opt into a measured timing gate before full rendering. Legacy projects
+keep their compatibility behavior and show timing warnings. Audio changes invalidate the timing report.
+
+Implementation map for the production workflow:
+
+| Area | Files |
+|---|---|
+| Prompt layers and episode facts | `backend/services/prompt_context.py`, `backend/services/claude_prompt.py`, `backend/llm/prompts.py`, `data/curriculum/rag.json`, `data/examples/claude-visual-prompt.md` |
+| Validation and isolated repair | `backend/services/production_validation.py`, `backend/services/production_repair.py`, `backend/services/canvas.py` |
+| Generation, import, and measured timing | `backend/services/production_generation.py`, `backend/scripts/production_script.py`, `backend/services/script_check.py`, `backend/services/script_projects.py`, `backend/services/editor_jobs.py` |
+| Studio feedback and regression coverage | `review/creator.js`, `backend/tests/test_production.py`, `backend/tests/test_script_generation.py` |
+| Complete reference episode | `data/examples/rag-policy-visual.txt` (authored reference, not a claimed successful local-model run) |
+
+The reference has 22 scenes and 1,015 narration words. Three muted previews were rendered for chunking,
+context augmentation, and the carry-forward calculation, using estimated word timestamps. The initial
+full local-model attempt failed safely on a text-size enum; schema-guided single-scene generation was
+then verified successfully. A complete new local-model episode and full narrated reference video have
+not been rendered. Structural validity does not establish factual accuracy or aesthetic quality.
+
 For videos where every scene has its own picture, ask Claude for the script **and** a visual for each scene. Copy the prompt in `data/examples/claude-visual-prompt.md` into Claude, then paste its whole answer into **Paste a script**. After each narration paragraph, Claude adds a block like:
 
 ```visual

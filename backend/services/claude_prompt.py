@@ -15,8 +15,9 @@ def rules():
     return text.split('\n---\n', 1)[1].strip()
 
 
-def episode_prompt(topic, minutes=7, playlist=None, topics=(), audience='beginners', series=None, questions=''):
-    """The full prompt for `topic`; with a playlist, Claude also gets the episode's place in the series."""
+def prompt_layers(topic, minutes=7, playlist=None, topics=(), audience='beginners', series=None, questions=''):
+    """Three reusable layers; master schema is the same template used for manual copying."""
+    from backend.services.prompt_context import episode_context
     topic = topic.strip()
     words = max(150, round(minutes * WORDS_PER_MINUTE))
     minimum_paragraph_words = max(30, (words + 119) // 120)  # scripts are limited to 120 scenes
@@ -24,9 +25,9 @@ def episode_prompt(topic, minutes=7, playlist=None, topics=(), audience='beginne
     body = body.replace('about <N> words (135 words is about 1 minute)', f'about {words} words (about {minutes:g} minutes)')
     body = body.replace('30–55 words in total', f'{minimum_paragraph_words}–55 words in total')
     topics = [t.strip() for t in topics if t.strip()]
-    confusion = confusion_block(topic, series, questions)
+    episode = '\n\n'.join(x for x in (episode_context(topic), confusion_block(topic, series, questions).strip()) if x)
     if not playlist or not topics:
-        return body + confusion
+        return {'master': body, 'series': '', 'episode': episode}
     known = [t.casefold() for t in topics]
     index = known.index(topic.casefold()) if topic.casefold() in known else None
     lines = [f'SERIES CONTEXT',
@@ -37,14 +38,19 @@ def episode_prompt(topic, minutes=7, playlist=None, topics=(), audience='beginne
         if earlier:
             lines.append(f'- Earlier episodes covered: {"; ".join(earlier)}. Do not re-teach them; mention one in a single sentence only when it helps.')
         else:
-            lines.append('- It is the first episode: open by saying what the whole playlist will teach, in one sentence.')
+            lines.append('- It is the first episode: briefly establish the playlist goal after the opening question when relevant.')
         if later:
-            lines.append(f'- The next episode is "{later[0]}". End the recap paragraph with one sentence that sets it up.')
+            lines.append(f'- The next episode is "{later[0]}". Resolve the current misconception before one sentence sets it up.')
         else:
             lines.append('- It is the final episode: close the recap by connecting everything the playlist covered.')
     from backend.services.series import guide
     lines += [guide(series), f'- Use "{topic}" as the title idea in the first paragraph.']
-    return body + '\n\n' + '\n'.join(lines) + confusion
+    return {'master': body, 'series': '\n'.join(lines), 'episode': episode}
+
+
+def episode_prompt(topic, minutes=7, playlist=None, topics=(), audience='beginners', series=None, questions=''):
+    layers = prompt_layers(topic, minutes, playlist, topics, audience, series, questions)
+    return '\n\n'.join(value for value in layers.values() if value)
 
 
 def confusion_block(topic, series=None, questions=''):

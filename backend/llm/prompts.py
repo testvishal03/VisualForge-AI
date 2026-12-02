@@ -11,14 +11,9 @@ FACTUAL_GUIDANCE = (
     "not simply on having a huge corpus. It does not guarantee a correct answer. An AI example must show how the model uses retrieved information to compose a response; a phrase bank alone is not the entire process. Use these distinctions only when relevant to the topic."
 )
 
-RAG_GUIDANCE = (
-    "Retrieval-augmented generation gives a language model relevant external passages at answer time; it can reduce unsupported answers, but never promise it stops hallucinations. "
-    "Keep one concrete scenario consistent across scenes, preferably a clearly fictional US workplace handbook question about PTO. Mark all sample policies and answers as illustrative, not real company facts. "
-    "Separate the one-time document preparation/indexing path from the per-question retrieval path. Explain embeddings as numeric representations used to find related text, not exact measurements of meaning; a vector index links vectors to source text and metadata. "
-    "The retrieved passages are added to the model's prompt as context before it generates an answer. Source citations appear only when the system preserves and returns provenance. "
-    "Explain that stale or poor documents, missed or irrelevant retrieval, and model misreading can still produce a wrong answer. RAG does not automatically provide privacy or permission control, and updating documents may require re-indexing. "
-    "Do not claim all models lack recent knowledge, that all RAG uses only vector search, that citations are automatic, or that RAG always costs less than fine-tuning. Avoid unsupported company adoption claims."
-)
+# Topic facts and worked examples are shared with the copied Claude prompt.
+from backend.services.prompt_context import PRIORITIES, TEACHING, episode_context, topic_profile
+
 
 
 def factual_guidance(topic: str) -> str:
@@ -29,7 +24,7 @@ def factual_guidance(topic: str) -> str:
                 "Never claim every runtime drops oldest messages or that larger context guarantees recall. "
                 "Use an engaging opening question and end with a short recap. Keep illustrative counts explicitly hypothetical.")
     if re.search(r"\brag\b|retrieval[ -]+augmented[ -]+generation", topic, re.IGNORECASE):
-        return RAG_GUIDANCE
+        return episode_context(topic, compact=True)
     if re.search(r"\b(llm|transformer|gpt|bert|tokeni[sz]|embedding|feedforward)\b", topic, re.IGNORECASE) \
             or re.search(r"large language model|language model|attention mechanism|self[- ]attention", topic, re.IGNORECASE):
         return (
@@ -100,13 +95,7 @@ def scene_count(target_duration_minutes: float) -> int:
 def _structure_hint(topic: str) -> str:
     """Return a domain-specific scene-ordering suggestion to inject into the outline prompt."""
     if re.search(r"\brag\b|retrieval[ -]+augmented[ -]+generation", topic, re.IGNORECASE):
-        return (
-            " RAG teaching sequence: use one clearly fictional workplace handbook and PTO question throughout. "
-            "Show the mismatch that motivates the question; distinguish a model's built-in knowledge from access to a document; "
-            "show document chunking/embedding/indexing as preparation done ahead of the question; then follow one query through retrieval, "
-            "adding the retrieved passage to the prompt, and generating an answer. End by checking the answer against its source and showing "
-            "how bad documents, a wrong retrieval, or misreading can still fail. Keep source links conditional on the system returning provenance."
-        )
+        return ' Recommended RAG sequence (combine to fit the scene budget): ' + '; '.join(topic_profile(topic)['sequence'])
     if re.search(r"\b(llm|transformer|gpt|bert|embedding|attention)\b", topic, re.IGNORECASE) \
             or re.search(r"large language model|language model", topic, re.IGNORECASE):
         return (
@@ -157,6 +146,8 @@ Topic: {json.dumps(topic, ensure_ascii=False)}
 Create exactly {count} DIFFERENT teaching points, one per scene. The fixed scene count is the duration budget.
 {order}{structure_hint} Make the opening feel like a real story, not a classroom lecture: scene 1 starts with a vivid, specific, relatable problem or surprising result, then raises one clear question the video will answer. Give the viewer an immediate reason to care. Do not start with a dictionary definition, a channel welcome, or phrases like "Today we will learn". Pay off the opening question with the explanation and example later in the video.
 Each point must answer one useful viewer question and add new information. Move from a concrete problem to the mechanism with cause-and-effect reasoning, a worked example with tangible inputs, and a useful conclusion. Reuse the same example where it helps connect adjacent points. Include a specific person doing a specific everyday task. Choose examples and visuals that belong to this topic rather than generic technology imagery. Do not add separate lessons about other techniques mentioned in the accuracy guidance.
+{PRIORITIES}
+Learning progression: {TEACHING}
 {factual_guidance(topic)}
 Return ONLY one JSON object with exactly three keys: "title", "topic", "scenes". Each key appears ONCE. Put ALL scenes inside ONE "scenes" array. Never add a second array or repeat the "scenes" key.
 "topic" must exactly equal {json.dumps(topic, ensure_ascii=False)}.
@@ -177,6 +168,7 @@ Return JSON with one key, like {{"body": ""}}, filling the string with your capt
     sentence_count = 'one or two' if word_range[1] <= 25 else 'two to four'
     return f'''You are speaking directly to an audience of {json.dumps(audience)} learning about {json.dumps(topic)}.
 Background: {context}
+Instruction priorities: {PRIORITIES}
 Teaching sequence: {json.dumps(teaching_plan or [], ensure_ascii=False)}
 Previous explanation: {json.dumps(previous_narration, ensure_ascii=False)}
 Connect this point to the preceding explanation. Reuse its concrete example when relevant and avoid repeating its definition. Explain only the current point; later points have their own scenes.

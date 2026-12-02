@@ -1,0 +1,51 @@
+{
+  "id": "rag",
+  "aliases": ["rag", "retrieval augmented generation", "retrieval-augmented generation"],
+  "series": "Generative AI",
+  "episode": 6,
+  "next_topic": "Prompt Engineering",
+  "objectives": [
+    "Explain why external evidence helps answer a question.",
+    "Distinguish document preparation from question-time retrieval, augmentation, and generation.",
+    "Explain why RAG does not retrain the language model and cannot guarantee correctness."
+  ],
+  "accuracy": [
+    "Standard RAG supplies retrieved information as context before answer generation; it does not update model parameters.",
+    "A vector database is one common implementation, not a requirement: keyword, hybrid, or other retrieval can also supply evidence.",
+    "Preparation generally happens before questions and is repeated when documents change; do not imply indexing happens only once forever.",
+    "Embeddings are numerical representations, not exact measurements of meaning. Label sample coordinates and scores as illustrative unless actually measured.",
+    "Citations require preserved source metadata and supporting passages. Citations alone do not establish correctness.",
+    "RAG can reduce hallucinations, not eliminate them. Missing, irrelevant, outdated sources and model misreading can still produce incorrect answers.",
+    "RAG and fine-tuning address different needs and can be combined. Do not declare one universally cheaper or better.",
+    "RAG does not automatically enforce privacy or document permissions. Avoid unsupported company adoption claims."
+  ],
+  "example": {
+    "label": "Fictional Company Leave Policy (PTO example; not a real employer policy)",
+    "annual_leave_days": 20,
+    "sick_leave_days": 10,
+    "carry_forward_limit": 5,
+    "unused_annual_leave_days": 8,
+    "question": "How many annual leave days can I carry forward?",
+    "passage": "Employees may carry forward up to 5 unused annual leave days.",
+    "answer": "You can carry forward up to 5 unused annual leave days.",
+    "source": "Company Leave Policy, Section 3.",
+    "worked_result": "With 8 unused annual leave days, the maximum carried forward is 5 days."
+  },
+  "sequence": [
+    "Does RAG retrain the AI?", "Open-book exam intuition", "Why external information is needed",
+    "Retrieval-Augmented Generation in plain English", "Correct the retraining misconception",
+    "Separate preparation and answering", "Introduce the fictional leave policy", "Chunk the document",
+    "Embed the chunks", "Build a searchable index", "Ask the carry-forward question", "Embed the question",
+    "Similarity search in this vector-based example", "Select the relevant passage",
+    "Combine question and context", "Generate the answer", "Check the answer against Section 3",
+    "Work through 8 unused days and the 5-day limit", "Update and re-index changed documents",
+    "Show a wrong or missing passage", "Limitations and alternative retrieval methods",
+    "Resolve the misconception, then introduce Prompt Engineering"
+  ],
+  "visuals": [
+    "Preparation: documents -> chunking -> embeddings -> searchable index. Query-time: question -> query embedding -> similarity search -> retrieved passages -> question plus context -> model -> answer.",
+    "Show the document splitting; visibly select the carry-forward passage and move it into the prompt with the question. Preserve object ids, policy values, and colours across related scenes.",
+    "Show the answer beside its actual supporting passage and Section 3 attribution; a source label is not proof of correctness.",
+    "Use the same fictional example for document updates and retrieval failure. Do not silently change the original policy values; explicitly identify any revised version."
+  ]
+}

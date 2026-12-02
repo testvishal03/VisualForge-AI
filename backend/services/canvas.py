@@ -628,6 +628,7 @@ def validate(spec, sentences):
     """A clean copy of a canvas block, or CanvasError naming the first problem."""
     if not isinstance(spec, dict) or not isinstance(spec.get('elements'), list) or set(spec) - {'elements', 'camera'}:
         raise CanvasError('A visual block is {"elements": [...], "camera": [...] (optional)}')
+    original_spec = spec
     elements = spec['elements']
     if not 1 <= len(elements) <= MAX_ELEMENTS:
         raise CanvasError(f'Use 1 to {MAX_ELEMENTS} elements')
@@ -780,8 +781,8 @@ def validate(spec, sentences):
             if key in row:
                 row[key] = _point(row[key], ids, f'element {index} {key}')
     result = {'elements': clean}
-    if 'camera' in spec:
-        result['camera'] = _camera(spec['camera'], sentences)
+    if 'camera' in original_spec:
+        result['camera'] = _camera(original_spec['camera'], sentences)
     return result
 
 

@@ -1,0 +1,1571 @@
+Does giving an AI your company handbook retrain the model? Imagine asking how many unused leave days you can carry forward. The answer lives in a document, and retrieval-augmented generation, or RAG, can bring that evidence into the question without changing the model.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "document",
+      "text": "Handbook",
+      "x": 350,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "context",
+      "text": "Retrieved context",
+      "x": 960,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 2,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "model",
+      "text": "Language model",
+      "x": 1550,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 2,
+      "color": "yellow"
+    },
+    {
+      "type": "arrow",
+      "from": "document",
+      "to": "context",
+      "at": 2,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "document",
+      "to": "context",
+      "at": 2,
+      "text": "Passage",
+      "color": "cyan",
+      "dur": 1
+    },
+    {
+      "type": "arrow",
+      "from": "context",
+      "to": "model",
+      "at": 2,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "context",
+      "to": "model",
+      "at": 2,
+      "text": "Passage",
+      "color": "cyan",
+      "dur": 1
+    }
+  ]
+}
+```
+
+An open-book exam offers a useful analogy for RAG. A student finds the relevant page before writing an answer, instead of relying only on memory. The analogy has a limit: a language model generates text computationally and can still misread the page it receives.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "page",
+      "text": "Relevant page",
+      "x": 350,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "student",
+      "text": "Open-book student",
+      "x": 960,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "answer",
+      "text": "Written answer",
+      "x": 1550,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "cyan"
+    },
+    {
+      "type": "arrow",
+      "from": "page",
+      "to": "student",
+      "at": 1,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "page",
+      "to": "student",
+      "at": 1,
+      "text": "Page",
+      "color": "cyan",
+      "dur": 1
+    },
+    {
+      "type": "arrow",
+      "from": "student",
+      "to": "answer",
+      "at": 1,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "student",
+      "to": "answer",
+      "at": 1,
+      "text": "Page",
+      "color": "cyan",
+      "dur": 1
+    }
+  ]
+}
+```
+
+A language model may lack access to your company handbook even if the model can write fluent answers. Guessing a leave policy would be risky because different employers have different rules. Supplying the actual policy gives the model evidence about this specific question.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "document",
+      "text": "Fictional policy",
+      "x": 350,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "context",
+      "text": "Supplied evidence",
+      "x": 960,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 2,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "model",
+      "text": "Language model",
+      "x": 1550,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 2,
+      "color": "yellow"
+    },
+    {
+      "type": "arrow",
+      "from": "document",
+      "to": "context",
+      "at": 2,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "document",
+      "to": "context",
+      "at": 2,
+      "text": "Passage",
+      "color": "cyan",
+      "dur": 1
+    },
+    {
+      "type": "arrow",
+      "from": "context",
+      "to": "model",
+      "at": 2,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "context",
+      "to": "model",
+      "at": 2,
+      "text": "Passage",
+      "color": "cyan",
+      "dur": 1
+    }
+  ]
+}
+```
+
+Retrieval means finding relevant information, such as a passage about leave. Augmentation means adding that passage to the question as context, which is information supplied for this request. Generation means the language model writes an answer using the available input, rather than simply returning a stored sentence.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "retrieval",
+      "text": "Find passage",
+      "x": 350,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "context",
+      "text": "Add context",
+      "x": 960,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "model",
+      "text": "Generate answer",
+      "x": 1550,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "yellow"
+    },
+    {
+      "type": "arrow",
+      "from": "retrieval",
+      "to": "context",
+      "at": 1,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "retrieval",
+      "to": "context",
+      "at": 1,
+      "text": "Passage",
+      "color": "cyan",
+      "dur": 1
+    },
+    {
+      "type": "arrow",
+      "from": "context",
+      "to": "model",
+      "at": 1,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "context",
+      "to": "model",
+      "at": 1,
+      "text": "Passage",
+      "color": "cyan",
+      "dur": 1
+    }
+  ]
+}
+```
+
+Adding a passage to a prompt does not ordinarily change the language model parameters, which are numbers learned during training. The passage is input for the current answer. RAG and fine-tuning serve different needs, and an application can use both instead of treating either as a universal winner.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "compare",
+      "at": 0,
+      "left": {
+        "title": "Context for this answer",
+        "color": "cyan"
+      },
+      "right": {
+        "title": "Learned parameters",
+        "color": "purple"
+      }
+    },
+    {
+      "type": "box",
+      "id": "context",
+      "text": "Retrieved passage",
+      "x": 480,
+      "y": 480,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "weights",
+      "text": "Parameters",
+      "x": 1440,
+      "y": 480,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "purple"
+    },
+    {
+      "type": "text",
+      "x": 960,
+      "y": 780,
+      "text": "RAG and fine-tuning can be combined",
+      "size": "body",
+      "at": 2,
+      "color": "white"
+    }
+  ]
+}
+```
+
+A typical vector-based RAG application has two phases: document preparation and question-time answering. Preparation makes documents searchable before questions arrive. Answering searches that prepared collection, adds relevant evidence to the request, and generates a response; preparation may run again whenever the documents change.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "document",
+      "text": "Prepare documents",
+      "x": 350,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "index",
+      "text": "Searchable collection",
+      "x": 960,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "model",
+      "text": "Answer question",
+      "x": 1550,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "yellow"
+    },
+    {
+      "type": "arrow",
+      "from": "document",
+      "to": "index",
+      "at": 1,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "document",
+      "to": "index",
+      "at": 1,
+      "text": "Passage",
+      "color": "cyan",
+      "dur": 1
+    },
+    {
+      "type": "arrow",
+      "from": "index",
+      "to": "model",
+      "at": 1,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "index",
+      "to": "model",
+      "at": 1,
+      "text": "Passage",
+      "color": "cyan",
+      "dur": 1
+    }
+  ]
+}
+```
+
+Our example uses a fictional company policy, not employment advice or a real employer rule. The document provides twenty annual leave days and ten sick leave days per year. Section three limits carry-forward to five unused annual leave days, which is the rule our question needs.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "text",
+      "x": 960,
+      "y": 200,
+      "text": "Fictional Company Leave Policy",
+      "size": "body",
+      "at": 0,
+      "color": "white"
+    },
+    {
+      "type": "table",
+      "x": 420,
+      "y": 290,
+      "rows": [
+        [
+          "Policy item",
+          "Days"
+        ],
+        [
+          "Annual leave",
+          "20"
+        ],
+        [
+          "Sick leave",
+          "10"
+        ],
+        [
+          "Carry-forward",
+          "5"
+        ]
+      ],
+      "colWidth": 500,
+      "rowHeight": 100,
+      "at": 1
+    },
+    {
+      "type": "text",
+      "x": 960,
+      "y": 850,
+      "text": "Section 3: carry-forward",
+      "size": "body",
+      "at": 2,
+      "color": "white"
+    }
+  ]
+}
+```
+
+Chunking divides a document into smaller passages that can be searched separately. The application splits our fictional policy into sections about annual leave, sick leave, and carry-forward. Each passage keeps source information so a retrieved chunk can later be connected to the document it came from.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "document",
+      "text": "Fictional policy",
+      "x": 300,
+      "y": 500,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "annual",
+      "text": "Annual leave",
+      "x": 1080,
+      "y": 270,
+      "w": 350,
+      "h": 140,
+      "at": 1,
+      "color": "cyan",
+      "sub": "20 days per year"
+    },
+    {
+      "type": "box",
+      "id": "sick",
+      "text": "Sick leave",
+      "x": 1080,
+      "y": 500,
+      "w": 350,
+      "h": 140,
+      "at": 1,
+      "color": "cyan",
+      "sub": "10 days per year"
+    },
+    {
+      "type": "box",
+      "id": "carry",
+      "text": "Carry-forward",
+      "x": 1080,
+      "y": 730,
+      "w": 350,
+      "h": 140,
+      "at": 1,
+      "color": "cyan",
+      "sub": "Up to 5 unused days"
+    },
+    {
+      "type": "arrow",
+      "from": "document",
+      "to": "annual",
+      "at": 1,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "document",
+      "to": "annual",
+      "at": 1,
+      "text": "Chunk",
+      "color": "cyan",
+      "dur": 1,
+      "word": "splits"
+    },
+    {
+      "type": "arrow",
+      "from": "document",
+      "to": "sick",
+      "at": 1,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "document",
+      "to": "sick",
+      "at": 1,
+      "text": "Chunk",
+      "color": "cyan",
+      "dur": 1,
+      "word": "splits"
+    },
+    {
+      "type": "arrow",
+      "from": "document",
+      "to": "carry",
+      "at": 1,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "document",
+      "to": "carry",
+      "at": 1,
+      "text": "Chunk",
+      "color": "cyan",
+      "dur": 1,
+      "word": "splits"
+    }
+  ]
+}
+```
+An embedding is a list of numbers representing a text passage for comparison. An embedding model converts each policy chunk into that representation. Related wording can have nearby representations, but those distances are not perfect measurements of meaning and depend on the embedding model.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "chunk",
+      "text": "Policy chunk",
+      "x": 350,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "embedder",
+      "text": "Embedding model",
+      "x": 960,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "vector",
+      "text": "Representation",
+      "x": 1550,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "cyan"
+    },
+    {
+      "type": "arrow",
+      "from": "chunk",
+      "to": "embedder",
+      "at": 1,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "chunk",
+      "to": "embedder",
+      "at": 1,
+      "text": "Chunk",
+      "color": "cyan",
+      "dur": 1
+    },
+    {
+      "type": "arrow",
+      "from": "embedder",
+      "to": "vector",
+      "at": 1,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "embedder",
+      "to": "vector",
+      "at": 1,
+      "text": "Chunk",
+      "color": "cyan",
+      "dur": 1
+    }
+  ]
+}
+```
+
+A searchable index links each representation to its original passage and source information. In this vector-based example, a vector database stores and searches those representations. A vector database is one common choice rather than a RAG requirement; keyword search or hybrid search can also retrieve useful evidence.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "table",
+      "x": 120,
+      "y": 280,
+      "rows": [
+        [
+          "Representation",
+          "Passage",
+          "Source"
+        ],
+        [
+          "Illustrative A",
+          "Annual leave",
+          "Section 1"
+        ],
+        [
+          "Illustrative B",
+          "Sick leave",
+          "Section 2"
+        ],
+        [
+          "Illustrative C",
+          "Carry-forward",
+          "Section 3"
+        ]
+      ],
+      "colWidth": 550,
+      "rowHeight": 95,
+      "at": 0
+    },
+    {
+      "type": "text",
+      "x": 960,
+      "y": 780,
+      "text": "Vector, keyword, and hybrid retrieval are options",
+      "size": "body",
+      "at": 2,
+      "color": "white"
+    }
+  ]
+}
+```
+
+The employee asks, how many annual leave days can I carry forward? The application receives that question after the policy collection has been prepared. The wording identifies the task, but the number must come from the carry-forward rule rather than the separate annual leave allowance.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "bubble",
+      "text": "How many annual leave days can I carry forward?",
+      "x": 150,
+      "y": 290,
+      "at": 0,
+      "w": 700,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "annual",
+      "text": "20 annual days",
+      "x": 470,
+      "y": 650,
+      "w": 350,
+      "h": 110,
+      "at": 2,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "carry",
+      "text": "5-day carry-forward limit",
+      "x": 1400,
+      "y": 650,
+      "w": 350,
+      "h": 110,
+      "at": 2,
+      "color": "green"
+    }
+  ]
+}
+```
+
+The same embedding model converts the question into a numerical representation compatible with the document representations. That shared representation lets the application compare the question with the stored chunks. The model used for embeddings can be different from the language model that later generates the answer.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "question",
+      "text": "Question",
+      "x": 350,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "embedder",
+      "text": "Embedding model",
+      "x": 960,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "query_vector",
+      "text": "Query representation",
+      "x": 1550,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "arrow",
+      "from": "question",
+      "to": "embedder",
+      "at": 0,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "question",
+      "to": "embedder",
+      "at": 0,
+      "text": "Question",
+      "color": "cyan",
+      "dur": 1
+    },
+    {
+      "type": "arrow",
+      "from": "embedder",
+      "to": "query_vector",
+      "at": 0,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "embedder",
+      "to": "query_vector",
+      "at": 0,
+      "text": "Question",
+      "color": "cyan",
+      "dur": 1
+    }
+  ]
+}
+```
+
+Similarity search compares the question representation with stored passage representations. In our example, the carry-forward passage is more relevant than the general annual leave allowance. Any positions in this diagram are illustrative, not measured embeddings; real retrieval performance must be tested with the chosen system and questions.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "plot",
+      "id": "space",
+      "x": 960,
+      "y": 510,
+      "w": 1200,
+      "h": 480,
+      "xRange": [
+        0,
+        5
+      ],
+      "yRange": [
+        0,
+        5
+      ],
+      "xLabel": "Illustrative axis 1",
+      "yLabel": "Illustrative axis 2",
+      "at": 0
+    },
+    {
+      "type": "dot",
+      "plot": "space",
+      "x": 3,
+      "y": 3,
+      "label": "Carry-forward",
+      "color": "green",
+      "at": 1
+    },
+    {
+      "type": "dot",
+      "plot": "space",
+      "x": 1,
+      "y": 1,
+      "label": "Annual leave",
+      "color": "cyan",
+      "at": 1
+    },
+    {
+      "type": "dot",
+      "plot": "space",
+      "x": 3.4,
+      "y": 3.2,
+      "label": "Question",
+      "color": "yellow",
+      "at": 0
+    },
+    {
+      "type": "segments",
+      "plot": "space",
+      "segments": [
+        [
+          3.4,
+          3.2,
+          3,
+          3
+        ]
+      ],
+      "color": "green",
+      "at": 1
+    },
+    {
+      "type": "text",
+      "x": 960,
+      "y": 850,
+      "text": "Illustrative positions, not measured embeddings",
+      "size": "small",
+      "at": 2,
+      "color": "white"
+    }
+  ]
+}
+```
+
+Retrieval selects the policy passage that says employees may carry forward up to five unused annual leave days. The system retrieves that passage together with its source information. The twenty-day annual allowance stays separate, because that number answers a different question about the yearly leave allocation.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "carry",
+      "text": "Carry-forward passage",
+      "x": 350,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "context",
+      "text": "Retrieved context",
+      "x": 960,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "cyan"
+    },
+    {
+      "type": "arrow",
+      "from": "carry",
+      "to": "context",
+      "at": 1,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "carry",
+      "to": "context",
+      "at": 1,
+      "text": "Passage",
+      "color": "cyan",
+      "dur": 1
+    },
+    {
+      "type": "bubble",
+      "text": "Employees may carry forward up to 5 unused annual leave days.",
+      "x": 150,
+      "y": 650,
+      "at": 0,
+      "w": 700,
+      "color": "cyan"
+    },
+    {
+      "type": "text",
+      "x": 1400,
+      "y": 700,
+      "text": "Company Leave Policy, Section 3.",
+      "size": "small",
+      "at": 1,
+      "color": "white"
+    }
+  ]
+}
+```
+
+Augmentation combines the question with the retrieved passage in the request sent to the language model. The application adds an instruction to answer from that evidence and acknowledge missing information. This is how external information reaches the answer-generation step without being permanently learned by the model.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "question",
+      "text": "Employee question",
+      "x": 350,
+      "y": 340,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "passage",
+      "text": "Retrieved passage",
+      "x": 350,
+      "y": 680,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "context",
+      "text": "Question + context",
+      "x": 1050,
+      "y": 500,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "model",
+      "text": "Language model",
+      "x": 1650,
+      "y": 500,
+      "w": 320,
+      "h": 110,
+      "at": 0,
+      "color": "yellow"
+    },
+    {
+      "type": "arrow",
+      "from": "question",
+      "to": "context",
+      "at": 0,
+      "color": "muted"
+    },
+    {
+      "type": "arrow",
+      "from": "passage",
+      "to": "context",
+      "at": 0,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "question",
+      "to": "context",
+      "at": 0,
+      "text": "Question",
+      "color": "cyan",
+      "dur": 1,
+      "word": "combines"
+    },
+    {
+      "type": "mover",
+      "from": "passage",
+      "to": "context",
+      "at": 0,
+      "text": "Evidence",
+      "color": "cyan",
+      "dur": 1,
+      "word": "combines"
+    },
+    {
+      "type": "arrow",
+      "from": "context",
+      "to": "model",
+      "at": 0,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "context",
+      "to": "model",
+      "at": 0,
+      "text": "Request",
+      "color": "cyan",
+      "dur": 1,
+      "word": "sent"
+    },
+    {
+      "type": "text",
+      "x": 1050,
+      "y": 830,
+      "text": "Answer from the supplied evidence",
+      "size": "body",
+      "at": 1,
+      "color": "white"
+    }
+  ]
+}
+```
+The language model generates an answer using the question, instructions, and retrieved context. In our fictional example, the response says you can carry forward up to five unused annual leave days. The application should check that this answer agrees with the passage rather than merely sounding convincing.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "model",
+      "text": "Language model",
+      "x": 350,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "yellow"
+    },
+    {
+      "type": "box",
+      "id": "answer",
+      "text": "Generated answer",
+      "x": 960,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "arrow",
+      "from": "model",
+      "to": "answer",
+      "at": 0,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "model",
+      "to": "answer",
+      "at": 0,
+      "text": "Answer",
+      "color": "cyan",
+      "dur": 1
+    },
+    {
+      "type": "bubble",
+      "text": "You can carry forward up to 5 unused annual leave days.",
+      "x": 400,
+      "y": 650,
+      "at": 1,
+      "w": 700,
+      "color": "cyan",
+      "typing": true
+    }
+  ]
+}
+```
+
+The answer cites Company Leave Policy, Section three, because the application retained the source information for the retrieved passage. The viewer can compare the answer with the actual supporting text. A citation alone does not guarantee correctness: the source could be outdated or the answer could misrepresent it.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "bubble",
+      "text": "You can carry forward up to 5 unused annual leave days.",
+      "x": 100,
+      "y": 300,
+      "at": 0,
+      "w": 700,
+      "color": "cyan"
+    },
+    {
+      "type": "bubble",
+      "text": "Employees may carry forward up to 5 unused annual leave days.",
+      "x": 1050,
+      "y": 300,
+      "at": 1,
+      "w": 700,
+      "color": "cyan"
+    },
+    {
+      "type": "text",
+      "x": 960,
+      "y": 620,
+      "text": "Company Leave Policy, Section 3.",
+      "size": "body",
+      "at": 0,
+      "color": "green"
+    },
+    {
+      "type": "text",
+      "x": 960,
+      "y": 790,
+      "text": "Check support and freshness",
+      "size": "body",
+      "at": 2,
+      "color": "orange"
+    }
+  ]
+}
+```
+
+Suppose the employee has eight unused annual leave days. The fictional policy allows a maximum of five days to carry forward, so the employee can carry forward five days. The eight available days and the five-day policy limit play different roles; the limit determines this result.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "bar",
+      "x": 240,
+      "y": 290,
+      "w": 960,
+      "h": 95,
+      "text": "8 unused annual leave days",
+      "color": "cyan",
+      "at": 0
+    },
+    {
+      "type": "bar",
+      "x": 240,
+      "y": 500,
+      "w": 600,
+      "h": 95,
+      "text": "5-day carry-forward limit",
+      "color": "orange",
+      "at": 1
+    },
+    {
+      "type": "bar",
+      "x": 240,
+      "y": 710,
+      "w": 600,
+      "h": 95,
+      "text": "5 days carried forward",
+      "color": "green",
+      "at": 1
+    }
+  ]
+}
+```
+
+When a policy document changes, the application needs to refresh the affected searchable information. The application updates the relevant chunks and representations so future retrieval can use the current version. Updating source documents does not itself retrain the answering model, and stale index entries can still cause trouble.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "document",
+      "text": "Changed document",
+      "x": 350,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "chunk",
+      "text": "Updated chunks",
+      "x": 960,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "index",
+      "text": "Refreshed index",
+      "x": 1550,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "cyan"
+    },
+    {
+      "type": "arrow",
+      "from": "document",
+      "to": "chunk",
+      "at": 1,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "document",
+      "to": "chunk",
+      "at": 1,
+      "text": "Updated chunk",
+      "color": "cyan",
+      "dur": 1
+    },
+    {
+      "type": "arrow",
+      "from": "chunk",
+      "to": "index",
+      "at": 1,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "chunk",
+      "to": "index",
+      "at": 1,
+      "text": "Updated chunk",
+      "color": "cyan",
+      "dur": 1
+    }
+  ]
+}
+```
+
+Imagine retrieval returns the twenty-day annual allowance instead of the five-day carry-forward passage. That passage does not answer the employee question, so a careful system should avoid guessing the missing rule. Testing realistic questions helps uncover missing, irrelevant, or incorrectly selected evidence before people rely on answers.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "annual",
+      "text": "Annual allowance: 20",
+      "x": 350,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "context",
+      "text": "Wrong retrieved passage",
+      "x": 960,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "arrow",
+      "from": "annual",
+      "to": "context",
+      "at": 0,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "annual",
+      "to": "context",
+      "at": 0,
+      "text": "Wrong passage",
+      "color": "cyan",
+      "dur": 1
+    },
+    {
+      "type": "bubble",
+      "text": "The carry-forward rule is missing. Do not guess.",
+      "x": 330,
+      "y": 700,
+      "at": 1,
+      "w": 700,
+      "color": "cyan"
+    }
+  ]
+}
+```
+
+RAG can reduce unsupported answers, but it cannot eliminate hallucinations, which are generated claims unsupported by the relevant evidence. Missing documents, outdated policies, retrieval mistakes, and model misreading can still produce errors. Access controls and source review also matter because RAG does not automatically make private documents safe.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "sources",
+      "text": "Missing or stale evidence",
+      "x": 400,
+      "y": 420,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "orange"
+    },
+    {
+      "type": "box",
+      "id": "retrieval",
+      "text": "Retrieval mistakes",
+      "x": 960,
+      "y": 420,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "orange"
+    },
+    {
+      "type": "box",
+      "id": "model",
+      "text": "Model misreading",
+      "x": 1520,
+      "y": 420,
+      "w": 350,
+      "h": 110,
+      "at": 1,
+      "color": "yellow"
+    },
+    {
+      "type": "text",
+      "x": 960,
+      "y": 740,
+      "text": "Reduce unsupported answers; do not promise perfection",
+      "size": "body",
+      "at": 0,
+      "color": "white"
+    },
+    {
+      "type": "text",
+      "x": 960,
+      "y": 850,
+      "text": "Permissions and source review still matter",
+      "size": "small",
+      "at": 2,
+      "color": "white"
+    }
+  ]
+}
+```
+
+RAG finds relevant evidence, adds that evidence to the question, and generates an answer from the resulting input. Supplying context is different from changing learned model parameters. Our fictional carry-forward answer came from the five-day policy rule; next, Prompt Engineering explains how instructions help make the task and evidence clearer.
+
+```visual
+{
+  "elements": [
+    {
+      "type": "box",
+      "id": "retrieval",
+      "text": "Find evidence",
+      "x": 350,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "context",
+      "text": "Add context",
+      "x": 960,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "cyan"
+    },
+    {
+      "type": "box",
+      "id": "model",
+      "text": "Generate answer",
+      "x": 1550,
+      "y": 450,
+      "w": 350,
+      "h": 110,
+      "at": 0,
+      "color": "yellow"
+    },
+    {
+      "type": "arrow",
+      "from": "retrieval",
+      "to": "context",
+      "at": 0,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "retrieval",
+      "to": "context",
+      "at": 0,
+      "text": "Passage",
+      "color": "cyan",
+      "dur": 1
+    },
+    {
+      "type": "arrow",
+      "from": "context",
+      "to": "model",
+      "at": 0,
+      "color": "muted"
+    },
+    {
+      "type": "mover",
+      "from": "context",
+      "to": "model",
+      "at": 0,
+      "text": "Passage",
+      "color": "cyan",
+      "dur": 1
+    },
+    {
+      "type": "text",
+      "x": 960,
+      "y": 730,
+      "text": "Context differs from learned parameters",
+      "size": "body",
+      "at": 1,
+      "color": "white"
+    },
+    {
+      "type": "text",
+      "x": 960,
+      "y": 850,
+      "text": "Next: Prompt Engineering",
+      "size": "body",
+      "at": 2,
+      "color": "green"
+    }
+  ]
+}
+```
+
+```publish
+{
+  "titles": [
+    "RAG Explained Visually: How AI Uses Your Documents",
+    "How RAG Really Works: An Open-Book Guide for AI",
+    "RAG for Beginners: From Documents to Better Answers",
+    "RAG Explained: Retrieval, Context, and AI Answers",
+    "Does RAG Retrain AI? A Clear Visual Explanation"
+  ],
+  "description": "RAG explained visually: see how retrieved evidence reaches a language model without retraining it. Follow one fictional leave-policy question from source document to generated answer.\n\nIn this lesson you will learn why external information can help a model answer a specific question, how document preparation differs from question-time answering, and what retrieval, augmentation, and generation each contribute. The example policy provides twenty annual leave days, ten sick leave days, and a five-day carry-forward limit. With eight unused annual leave days, the example employee can carry forward five days under that fictional rule.\n\nWatch the application split documents into chunks, represent text with embeddings, select a relevant passage, and add that passage to the prompt. Then compare the generated answer with its supporting source. Vector search is one common implementation; keyword and hybrid retrieval are also possible. Citations and retrieved context do not guarantee correctness, and outdated or irrelevant evidence can still produce mistakes.\n\nThis episode belongs to the Generative AI playlist. The next lesson is Prompt Engineering. Review important claims against their sources and remember that this sample policy is fictional.",
+  "tags": [
+    "RAG",
+    "RAG explained",
+    "retrieval augmented generation",
+    "how RAG works",
+    "RAG for beginners",
+    "RAG visual guide",
+    "retrieval",
+    "augmentation",
+    "generation",
+    "language models",
+    "vector search",
+    "embeddings",
+    "prompt context",
+    "AI education",
+    "generative AI"
+  ],
+  "hashtags": [
+    "RAG",
+    "GenerativeAI",
+    "AIExplained"
+  ],
+  "thumbnail": {
+    "text": "OPEN BOOK AI",
+    "highlight": "BOOK",
+    "scene": 15
+  },
+  "hook": {
+    "line": "Does giving AI your documents retrain the model?",
+    "scene": 5
+  },
+  "parts": [
+    {
+      "title": "The big idea",
+      "from": 1
+    },
+    {
+      "title": "Prepare documents",
+      "from": 6
+    },
+    {
+      "title": "Retrieve and answer",
+      "from": 11
+    },
+    {
+      "title": "Check the result",
+      "from": 17
+    },
+    {
+      "title": "Limits and recap",
+      "from": 20
+    }
+  ],
+  "shorts": [
+    {
+      "scenes": [
+        4,
+        5
+      ],
+      "topic": "RAG versus retraining",
+      "hook": "Does context change model weights?",
+      "title": "Does RAG Retrain the Model? #Shorts"
+    }
+  ]
+}
+```

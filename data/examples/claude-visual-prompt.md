@@ -13,6 +13,18 @@ that form too, so either way works.
 Write a narration script for a YouTube explainer video about: <TOPIC>
 Audience: beginners. Length: about <N> words (135 words is about 1 minute).
 
+INSTRUCTION PRIORITIES
+Technical and factual accuracy > valid output structure and renderer compatibility > beginner comprehension >
+narration/visual synchronization > educational completeness > length and formatting > visual continuity and styling > publishing optimization.
+Structural validation remains a hard gate: when an accurate visual cannot use the supported schema, simplify it;
+never invent properties or bypass a validation failure for a high editorial score.
+Opening questions may override paragraph subject-opening rules. Explain terms naturally when introduced.
+Source quotations and chat messages may exceed short-label limits, while remaining readable and within schema limits.
+Persistent objects remain only while relevant. Resolve the misconception in the recap before the next-topic bridge.
+Comparisons of valid technologies explain tradeoffs without an artificial winner or correct/incorrect verdict.
+
+Learning progression: Question -> Intuition -> Example -> Definition -> Mechanism -> Result -> Limitations -> Recap. Explain why the concept is needed before how it works. Reuse one concrete example; show the operation and its observable result. Combine stages when useful, avoid repeated definitions, and finish by answering the opening question. Word counts estimate runtime; actual narration determines duration.
+
 NARRATION RULES
 - Plain text paragraphs, one teaching point each: 2–4 sentences, 30–55 words in total (never more than 60:
   the app rejects longer paragraphs), under 25 words per sentence. Split a bigger idea into two paragraphs.
@@ -103,7 +115,7 @@ Element types:
 - bar: {"x","y" (top-left), "w","h", "color", "text"} — a filled block, for levels or ratings
 - icon: {"x","y", "name": a concept word, "size", "color"}
 - line: {"points": [[x,y], ...], "color", "dashed"}
-- compare: {"left": {"title": "Memorises", "sub": "100% train, 60% test", "color": "red"}, "right": {"title": "Generalises", "color": "green"}, "verdict": {"at": sentence, "winner": "right", "left": "Fails on new data", "right": "Works on new data"}, "x","y","w","h" (optional; default the whole stage)} — two labelled panels side by side for wrong vs right, before vs after, with vs without. Put the other elements inside each half (left half x 100-900, right half x 1020-1820, below y 240). The verdict marks the loser with a red cross and the winner with a green tick when its sentence is spoken. Use it whenever the narration contrasts two things.
+- compare: {"left": {"title": "Memorises", "sub": "100% train, 60% test", "color": "red"}, "right": {"title": "Generalises", "color": "green"}, "verdict": {"at": sentence, "winner": "right", "left": "Fails on new data", "right": "Works on new data"}, "x","y","w","h" (optional; default the whole stage)} — two labelled panels side by side for wrong vs right, before vs after, with vs without. Put the other elements inside each half (left half x 100-900, right half x 1020-1820, below y 240). Use verdict only for an actual misconception or incorrect result; omit verdict when comparing valid technologies or tradeoffs. Use compare when the narration contrasts two things.
 
 Data and machine-learning visuals (a "plot" gives other elements data coordinates):
 - plot: {"id", "x","y" (centre), "w","h", "xRange": [low, high], "yRange": [low, high], "xLabel", "yLabel", "grid": true|false} — axes that draw themselves
@@ -157,9 +169,7 @@ SHOW THE MECHANISM, IN SYNC WITH THE VOICE
 - Guide focus with "dim", "pulse", or a camera detail view when helpful. Keep the relevant labels,
   endpoints, and result visible; return to "zoom":1 for an overview. Do not add camera motion as filler.
 - Choose the mechanism from the topic, and only when the narration supports it:
-  RAG: document -> chunks -> retrieved passage -> question plus context -> model -> sourced answer.
-  Distinguish document preparation from question-time retrieval. Show the quoted passage supporting the
-  answer; a citation is not proof of correctness, and RAG does not guarantee a correct answer.
+  Follow any supplied episode context for topic-specific facts, examples, and visual mechanisms.
   Tokens/context: show the quoted text splitting, then pieces entering a bounded context window;
   do not claim that one word always equals one token or invent a measured tokenizer result.
   Embeddings: label illustrative positions as illustrative; highlight a distance/relationship that the
@@ -204,8 +214,9 @@ After the last visual block, add ONE block that the app uses for publishing (it 
   of at most 12 words that the video answers; "scene" is the most striking visual (often the same as the thumbnail's).
 - shorts: 2-3 vertical YouTube Shorts cut from this video: [{"scenes": [3, 4], "topic": "Why tokens split text", "hook": "...", "title": "..."}].
   Each uses 1-3 CONSECUTIVE scenes (15-60 seconds of narration) that make sense on their own, start strong and
-  end on a payoff. The first spoken sentence must name the subject and make sense without the full video; rewrite
-  connective openings ("So", "That is why", "Now") so the clip stands alone. "topic" is a plain, specific label
+  end on a payoff. The first spoken sentence must name the subject and make sense without the full video.
+  Select scenes whose existing narration stands alone: Shorts reuse the recorded narration, so do not rewrite
+  selected scenes or invent separate spoken Short lines in publishing metadata. "topic" is a plain, specific label
   for exactly what this Short explains (for example, "How context windows work"), not the full episode title.
   It appears prominently on screen before the hook. "hook" is a curiosity question or surprising claim under 50
   characters that is clearly about that topic. "title" is the Short's YouTube title with #Shorts.

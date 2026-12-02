@@ -143,6 +143,7 @@ def check(text, title=None, known=(), palette=None):
     issues, converted = [], False
     from backend.services.canvas import CanvasError, extract, validate as validate_canvas
     seo = None
+    text_with_blocks = text
     if isinstance(text, str):
         from backend.services import seo as seo_block
         text, seo, seo_problem = seo_block.extract(text)
@@ -274,6 +275,14 @@ def check(text, title=None, known=(), palette=None):
     found, summary = clarity([sentences(scene.narration) for scene in video.scenes], title or '', known, shown[:len(video.scenes)])
     issues.extend(found)
     report['clarity'] = {**summary, 'series_terms': len(known)}
+    if specs or seo:
+        from backend.services.production_validation import validate_production
+        production = validate_production(text_with_blocks, title or '', strict=False)
+        report['production'] = production
+        existing = {(r.get('scene'), r['message']) for r in issues}
+        issues.extend({'scene': r['scene'], 'level': r['severity'], 'message': r['message'],
+                       'code': r['code'], 'path': r['path']}
+                      for r in production['issues'] if (r['scene'], r['message']) not in existing)
     order = {'error': 0, 'warning': 1, 'info': 2}
     issues.sort(key=lambda row: (order[row['level']], row['scene'] or 0))
     report['score'] = clarity_score(issues, report.get('clarity'))

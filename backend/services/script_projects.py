@@ -24,12 +24,27 @@ def attach_canvases(document, specs):
 
 
 def create(store, title, text, source, specs=None):
+    if source.get('seo'):
+        from backend.services.production_validation import publishing_issues
+        count = len([p for p in re.split(r'\n\s*\n', text) if p.strip()])
+        errors = publishing_issues(source['seo'], count)
+        if errors:
+            raise ValueError(' '.join(row['path'] + ': ' + row['message'] for row in errors))
     paragraphs = [re.sub(r'\s+', ' ', p).strip() for p in re.split(r'\n\s*\n', text) if p.strip()]
     chunks = group_paragraphs(paragraphs)
     source = {**source, 'minutes':len(words(text))/135, 'minimum_seconds':0}
     if specs:
         if len(specs) != len(paragraphs):
             raise ValueError('Each visual block must follow a narration paragraph.')
+        # New complete production scripts opt into the measured timing gate. Existing projects
+        # and legacy publishing blocks keep compatibility behavior.
+        if source.get('seo') and all(spec is not None for spec in specs):
+            import json
+            from backend.services.production_validation import validate_production
+            candidate = '\n\n'.join(p + '\n\n```visual\n' + json.dumps(s) + '\n```' for p, s in zip(paragraphs, specs))
+            candidate += '\n\n```publish\n' + json.dumps(source['seo']) + '\n```'
+            if validate_production(candidate, title or '', strict=True)['valid']:
+                source = {**source, 'production_contract': 1}
         video = script_to_video(title, text, keep_paragraphs=True)
         return store.create(video.topic, attach_canvases(document_from_video(video, build_direction(video)), specs), source=source)
     if len(chunks) <= 100:

@@ -64,6 +64,7 @@ function fixPrompt(issues,script){
     lines.push(!scene?'Whole script:':script.includes('```visual')?`Scene ${scene} (paragraph ${scene}):`:`Scene ${scene}:`);
     for(const i of list){
       lines.push(`- ${i.message.replace(/^(Clarity|Visual): /,'')}`);
+      if(i.path)lines.push(`  Validation location: ${i.path}`);
       if(i.excerpt)lines.push(`  The sentence: "${i.excerpt}"`);
     }
     lines.push('');

@@ -401,6 +401,27 @@ class EditorJobs:
         # Spoken channel welcome and sign-off for the bookends this video shows.
         from backend.services.bookends import narrate
         narrate(self, project, data, folder, py)
+        if action == 'render':
+            from backend.services.production_validation import timing_issues, publishing_issues
+            from backend.services.director import sentences
+            from backend.services.run_state import fingerprint
+            timing_findings = []
+            for row in data['scenes']:
+                authored = document['scenes'][row['id'] - 1]
+                if authored['visual'].get('canvas'):
+                    timing_findings.extend(timing_issues(authored['visual']['canvas'], sentences(authored['narration']),
+                                                        row['id'], row.get('beats')))
+            publishing = project.get('source', {}).get('seo')
+            if publishing and len(data['scenes']) == len(document['scenes']):
+                timing_findings.extend(publishing_issues(publishing, len(document['scenes']),
+                    [row['duration'] for row in data['scenes']], strict=bool(project.get('source', {}).get('production_contract'))))
+            write_json_atomic(folder/'production-timing.json', {'document_key': fingerprint(document),
+                              'audio_key': fingerprint([self.voice(project['id']), self.lexicon(project['id'])]),
+                              'metadata_key': fingerprint(publishing),
+                              'issues': timing_findings, 'timing': 'measured', 'profile': profile})
+            if project.get('source', {}).get('production_contract') and timing_findings:
+                raise ValueError('Measured animation timing needs repair: ' + ' '.join(
+                    (f"Scene {r['scene']}: " if r.get('scene') else 'Publishing: ') + r['message'] for r in timing_findings[:5]))
         if data['style'].get('soundEffects') and action not in {'preview','motion','style_preview'}:
             # One quiet track of pops, whooshes and stamps timed to what appears on screen.
             from backend.services.sound_effects import track as effects_track
@@ -591,6 +612,20 @@ class EditorJobs:
         from backend.services.visual_storytelling import plan_document as visual_plan
         result['visual_plan'] = visual_plan(project['document'])
         result['quality'] = quality(project['document'])
+        timing_file = self.store.folder(project['id'])/'production-timing.json'
+        if timing_file.is_file():
+            try:
+                from backend.services.run_state import fingerprint
+                timing = json.loads(timing_file.read_text(encoding='utf-8'))
+                if (timing.get('document_key') == fingerprint(project['document']) and
+                        timing.get('audio_key') == fingerprint([self.voice(project['id']), self.lexicon(project['id'])]) and
+                        timing.get('metadata_key') == fingerprint(project.get('source', {}).get('seo'))):
+                    result['quality']['issues'].extend({**r, 'severity': 'error' if project.get('source', {}).get('production_contract') else 'warning'}
+                                                       for r in timing.get('issues', []))
+                    if timing.get('issues'):
+                        result['quality']['status'] = 'needs_review'
+            except (OSError, ValueError, TypeError):
+                pass
         from backend.services.clarity import for_project as clarity
         space = self.workspaces.for_project(project['id'])
         result['clarity'] = clarity(self.store, space, project)
