@@ -36,22 +36,25 @@ def review(result):
         recent_forms=[]
         for i,s in enumerate(doc.get('scenes',[])):
             plan=plans[i] if i<len(plans) else {};choreo=plan.get('choreography');audio=chapter.get('audio',{}).get(s['uid'])
+            canvas = s['visual'].get('canvas')
+            if canvas:
+                choreo = None
             duration=audio['duration'] if audio else len(s['narration'].split())/135*60
             frames=math.ceil((duration+.5)*30)
             from backend.services.visual_actions import plan as planned_actions
-            actions=planned_actions(s,recent_forms)
+            actions=None if canvas else planned_actions(s,recent_forms)
             if actions:recent_forms.append(actions['form'])
             form=(actions or {}).get('form') or (choreo or {}).get('layout') or plan.get('kind') or s['visual']['kind']
             run=run+1 if form==previous else 1;previous=form
             warnings=[q['message'] for q in chapter.get('quality',{}).get('issues',[])+chapter.get('clarity',{}).get('issues',[]) if q.get('scene')==i+1]
-            if run>=3:warnings.append('This composition repeats across at least three scenes. Review pacing and focus.')
+            if run>=3 and not canvas:warnings.append('This composition repeats across at least three scenes. Review pacing and focus.')
             if len(s['body'].split())+sum(len(o['label'].split()) for o in (choreo or {}).get('objects',[]))>32:warnings.append('Dense labels: check readability at normal playback size.')
-            if duration>15 and not choreo and form in {'fallback','explanation','title','takeaway'}:warnings.append('Long static passage: consider a worked example or a shorter explanation.')
+            if duration>15 and not canvas and not choreo and form in {'fallback','explanation','title','takeaway'}:warnings.append('Long static passage: consider a worked example or a shorter explanation.')
             if choreo and not any(step['action'] in {'connect','remove'} for step in choreo['steps']) and duration>22:warnings.append('Only introductions and highlights occur here. Review whether an operation would explain more.')
             if actions and len(actions['beats'])>1 and len({b['verb'] for b in actions['beats']})==1 and duration>20:warnings.append('One visual action repeats through this scene. Check the continuous preview for a static passage.')
             if actions and sum(len(o['label']) for o in (choreo or {}).get('objects',[]))>110:warnings.append('Diagram labels may be crowded at normal playback size.')
             from backend.services.shot_direction import plan as planned_shots
-            shots=[{**shot,'override':s['visual'].get('shotOverrides',{}).get(str(shot['sentence']),'auto')} for shot in planned_shots(s)]
+            shots=[] if canvas else [{**shot,'override':s['visual'].get('shotOverrides',{}).get(str(shot['sentence']),'auto')} for shot in planned_shots(s)]
             rows.append({'uid':s['uid'],'title':s['headline'],'narration':s['narration'],'form':'hand-designed' if s['visual'].get('canvas') else form,'start':round(offset,3),'seconds':frames/30,'measured':bool(audio),'thumbnail':chapter.get('preview_urls',{}).get(s['uid']) or chapter.get('previous_preview_urls',{}).get(s['uid']),'thumbnail_stale':s['uid'] not in chapter.get('preview_urls',{}),'clip':chapter.get('motion_urls',{}).get(s['uid']),'warnings':list(dict.fromkeys(warnings)),'carry':plan.get('carry'),'shots':shots,'actions':(actions or {}).get('beats',[])})
             offset+=frames/30
         if last!='outro':offset+=bookend_seconds(style,'outro')

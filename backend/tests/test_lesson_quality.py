@@ -68,6 +68,17 @@ class LessonQualityTests(unittest.TestCase):
         self.assertIn('Follow a puddle', prompt)
         self.assertIn('A puddle forms after rain.', prompt)
 
+    def test_narration_prompt_requests_natural_spoken_delivery(self):
+        prompt = build_scene_prompt('Water', {'id':2,'point':'Explain evaporation'}, 'narration')
+        self.assertIn('Write for the ear', prompt)
+        self.assertIn('Use contractions where they sound natural', prompt)
+        self.assertNotIn('For the opening scene', prompt)
+
+    def test_opening_scene_starts_with_a_specific_hook(self):
+        prompt = build_scene_prompt('Water', {'id':1,'point':'Explain evaporation'}, 'narration')
+        self.assertIn('begin with the relatable situation or consequence', prompt)
+        self.assertIn('create curiosity', prompt)
+
 
 if __name__ == '__main__':
     unittest.main()

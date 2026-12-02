@@ -145,8 +145,20 @@ class ParserTests(unittest.TestCase):
 
 class GeneratorTests(unittest.TestCase):
     def test_topic_guidance_does_not_leak_into_unrelated_subjects(self):
-        self.assertIn("phrase bank", build_video_prompt("What is Retrieval Augmented Generation?"))
-        self.assertNotIn("phrase bank", build_video_prompt("How does photosynthesis work?"))
+        rag = build_video_prompt("What is Retrieval Augmented Generation?", 2)
+        self.assertIn("fictional workplace handbook and PTO question", rag)
+        self.assertIn("adding the retrieved passage to the prompt", rag)
+        self.assertIn("wrong retrieval", rag)
+        self.assertIn("never promise it stops hallucinations", rag)
+        self.assertNotIn("fictional workplace handbook", build_video_prompt("How does photosynthesis work?", 2))
+
+    def test_rag_scene_prompt_preserves_accuracy_and_example_continuity(self):
+        from backend.llm.prompts import build_scene_prompt
+        prompt = build_scene_prompt('RAG Explained', {'id':3,'point':'Show retrieved text being added to the prompt.'},
+                                    'narration', previous_narration='The employee asks about PTO in the handbook.')
+        self.assertIn('can reduce unsupported answers, but never promise it stops hallucinations', prompt)
+        self.assertIn('PTO', prompt)
+        self.assertIn('Source citations appear only when the system preserves and returns provenance', prompt)
 
     def test_near_duplicate_scene_is_retried_without_echoing_bad_text(self):
         good = valid_script()

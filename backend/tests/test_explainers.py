@@ -109,6 +109,22 @@ class ExplainerPackTwoTests(unittest.TestCase):
         self.assertEqual([s['key'] for s in spec['stages']], ['question', 'embedding', 'search', 'chunks', 'llm', 'answer'])
         self.assertIsNone(plan(scene('Retrieval helps, but a long answer still needs careful review by people.')))
 
+    def test_rag_flow_shows_context_augmentation_and_only_named_sources(self):
+        text = ('An employee asks how many PTO days the handbook allows. The question becomes an embedding and vector search finds a relevant passage. '
+                'The retrieved chunk is added as context to the prompt for the language model, which generates an answer with a source link.')
+        spec = plan(scene(text))
+        self.assertEqual([s['key'] for s in spec['stages']],
+                         ['question', 'embedding', 'search', 'chunks', 'context', 'llm', 'answer', 'source'])
+        without_citation = plan(scene(text.replace(' with a source link', '')))
+        self.assertNotIn('source', [s['key'] for s in without_citation['stages']])
+
+    def test_rag_steps_in_pasted_scripts_can_render_as_separate_explainers(self):
+        retrieve = plan(scene('When an employee asks how many PTO days they get, the system turns the question into an embedding and searches the vector database for the closest handbook chunks.'))
+        self.assertEqual(retrieve['kind'], 'retrieval')
+        self.assertEqual([s['key'] for s in retrieve['stages']], ['question', 'embedding', 'search', 'chunks'])
+        augment = plan(scene('Now the system hands the AI the question plus those chunks and says, "Answer using this."'))
+        self.assertEqual([s['key'] for s in augment['stages']], ['question', 'chunks', 'context', 'llm', 'answer'])
+
     def test_tokenization_uses_a_quoted_or_narrated_sentence(self):
         spec = plan(scene('Text is broken into tokens before a model reads it. For example, "Embeddings turn meaning into geometry" becomes several tokens.'))
         self.assertEqual((spec['kind'], spec['text']), ('tokens', 'Embeddings turn meaning into geometry'))

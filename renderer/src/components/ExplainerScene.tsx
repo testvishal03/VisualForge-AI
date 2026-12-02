@@ -286,7 +286,9 @@ function EmbeddingMap({e,t}:{e:Extract<Explainer,{kind:'embedding_map'}>;t:numbe
 }
 
 const STAGE_ICONS:Record<string,string>={question:'M-26-20h52v30H6l-14 12V10h-18z',embedding:'M-28-6h56M-28 6h56M-16-18v36M0-18v36M16-18v36',
-  search:'M-8-8m-16 0a16 16 0 1 0 32 0a16 16 0 1 0-32 0M4 4l20 20',chunks:'M-24-22h34l12 12v32h-46zM-14-4h22M-14 6h22',llm:'M-24-16L24 0-24 16M-24-16L24 16',answer:'M-26-20h52v30H6l-14 12V10h-18zM-12-5l6 6 12-12'};
+  search:'M-8-8m-16 0a16 16 0 1 0 32 0a16 16 0 1 0-32 0M4 4l20 20',chunks:'M-24-22h34l12 12v32h-46zM-14-4h22M-14 6h22',
+  context:'M-24-18h34v34h-34zM-10-4h34v34h-34zM-3 4h20M-3 12h15',llm:'M-24-16L24 0-24 16M-24-16L24 16',
+  answer:'M-26-20h52v30H6l-14 12V10h-18zM-12-5l6 6 12-12',source:'M-18-25h25l13 13v37h-38zM7-25v14h13M-9-2h18M-9 7h18M-9 16h10'};
 
 /** Question to answer: each stage lights up when the narration reaches it, and the query travels along. */
 function Retrieval({e,t}:{e:Extract<Explainer,{kind:'retrieval'}>;t:number}){

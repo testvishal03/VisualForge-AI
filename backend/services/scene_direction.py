@@ -13,8 +13,23 @@ def composition(visual):
 def visual_issues(document):
     from backend.services.lesson_quality import label_problem
     from backend.services.director import sentences
-    issues=[]; previous=[]
+    issues=[]; previous=[]; previous_canvases=[]
     for i, scene in enumerate(document['scenes'],1):
+        canvas = scene['visual'].get('canvas')
+        if canvas:
+            from backend.services.canvas_quality import issues as canvas_issues
+            from backend.services.canvas import layout_issues
+            from backend.services.visual_clarity import issues as clarity_issues
+            parts = sentences(scene['narration'])
+            issues.extend(canvas_issues(canvas, parts, i, previous_canvases))
+            issues.extend({'scene': i, 'code': 'canvas_layout', 'severity': 'warning', 'message': message}
+                          for message in layout_issues(canvas))
+            issues.extend({'scene': i, 'code': 'canvas_clarity', 'severity': 'warning', 'message': row['message']}
+                          for row in clarity_issues(canvas, parts, i))
+            previous_canvases.append(canvas)
+            previous.clear()
+            continue
+        previous_canvases.clear()
         from backend.services.choreography import compile_scene
         demonstration=compile_scene(scene)
         visual=scene['visual']; form=((demonstration or {}).get('layout') or composition(visual),visual.get('motion','flow'))

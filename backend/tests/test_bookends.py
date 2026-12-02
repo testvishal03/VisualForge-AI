@@ -14,18 +14,27 @@ class BookendTextTests(unittest.TestCase):
     series = {'kind': 'series', 'name': 'Machine Learning Playlist', 'episodes': ['p1', 'p2'], 'channel_name': 'VisualForge AI'}
     style = {'showIntro': True, 'showOutro': True, 'nextTopic': 'AI vs ML vs Deep Learning'}
 
-    def test_intro_welcomes_and_names_topic_and_episode(self):
+    def test_intro_briefly_brands_the_channel_and_names_the_lesson(self):
         lines = bookends.texts(self.series, {'id': 'p2'}, 'What Is Machine Learning? Explained Visually for Beginners', self.style)
-        self.assertEqual(lines['intro'], "Welcome to VisualForge AI! Today's question: What Is Machine Learning? "
-                                         "This is episode 2 of our Machine Learning series. Let's get started.")
-        self.assertIn('Next time, we\'ll learn about AI vs ML vs Deep Learning.', lines['outro'])
-        for ask in ('Thanks for watching', 'like the video', 'share it', 'subscribe'):
+        self.assertIn('Welcome to VisualForge AI.', lines['intro'])
+        self.assertIn("Today, let's answer one big question: What Is Machine Learning?", lines['intro'])
+        self.assertIn('Next time, we\'ll explore AI vs ML vs Deep Learning.', lines['outro'])
+        for ask in ('Quick recap:', 'Thanks for watching VisualForge AI', 'like and share', 'Subscribe'):
             self.assertIn(ask, lines['outro'])
 
     def test_defaults_without_series_or_next_topic(self):
         lines = bookends.texts(None, {'id': 'x'}, 'Linear Regression: A Visual Guide', {'showIntro': True, 'showOutro': True})
-        self.assertEqual(lines['intro'], "Welcome to VisualForge AI! Today, we'll learn about Linear Regression. Let's get started.")
+        self.assertEqual(lines['intro'], "Welcome to VisualForge AI. Today, we'll make Linear Regression easy to understand with a clear example.")
+        self.assertIn('Quick recap: We broke this idea into clear steps.', lines['outro'])
         self.assertNotIn('Next time', lines['outro'])
+
+    def test_outro_uses_the_final_lesson_scene_as_a_concise_recap(self):
+        project = {'id': 'p1', 'document': {'scenes': [
+            {'headline': 'Overview', 'narration': 'First scene.'},
+            {'headline': 'RAG finds the most relevant chunks', 'narration': 'Long explanation.'},
+        ]}}
+        lines = bookends.texts(None, project, 'RAG', {'showOutro': True})
+        self.assertIn('Quick recap: RAG finds the most relevant chunks.', lines['outro'])
 
     def test_switched_off_or_hidden_bookends_are_silent(self):
         self.assertEqual(bookends.texts({**self.series, 'narrated_bookends': False}, {'id': 'p1'}, 'Topic', self.style), {})
@@ -44,15 +53,17 @@ class BookendTextTests(unittest.TestCase):
         listed = {**self.series, 'topics': ['What is Machine Learning?', 'AI vs ML']}
         self.assertEqual(bookends.display_title(listed, {'id': 'p2'}, 'First sentence'), 'AI vs ML')
         self.assertEqual(bookends.display_title(None, {'id': 'x'}, 'Plain title'), 'Plain title')
-        self.assertIn("Today's question: What Is Machine Learning?", bookends.texts(self.series, seo, 'This playlist teaches ML', self.style)['intro'])
+        self.assertIn("Welcome to VisualForge AI. Today, let's answer one big question: What Is Machine Learning?",
+                      bookends.texts(self.series, seo, 'This playlist teaches ML', self.style)['intro'])
 
-    def test_hook_is_spoken_before_the_welcome(self):
+    def test_hook_is_spoken_before_a_branded_welcome(self):
         project = {'id': 'p1', 'source': {'seo': {'titles': ['Linear Regression'], 'hook': {'line': 'Can a line predict prices?', 'scene': 2}}}}
         intro = bookends.texts(None, project, 'x', {'showIntro': True})['intro']
-        self.assertTrue(intro.startswith('Can a line predict prices? Welcome to VisualForge AI!'))
+        self.assertEqual(intro, "Can a line predict prices? Welcome to VisualForge AI. Today, we'll make Linear Regression easy to understand with a clear example.")
         words = [{'text': w, 'start': i * .4, 'end': i * .4 + .3} for i, w in enumerate(intro.split())]
-        style = {'intro': {'hook': {'line': 'x', 'scene': 2}, 'beats': [{'text': intro, 'start': 0, 'end': 9, 'words': words}]}}
-        self.assertAlmostEqual(bookends.hook_end(style), .3 + 5 * .4)  # "Welcome" is the sixth word
+        style = {'intro': {'hook': {'line': 'x', 'scene': 2}, 'beats': [{'text': intro, 'start': 0, 'end': 15, 'words': words}]}}
+        welcome_at = intro.split().index('Welcome') * .4
+        self.assertAlmostEqual(bookends.hook_end(style), .3 + welcome_at)
         self.assertEqual(bookends.hook_end({'intro': {'beats': []}}), 0)
 
     def test_spoken_topic(self):

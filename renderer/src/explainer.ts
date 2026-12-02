@@ -15,8 +15,8 @@ export type Explainer =
   | {kind:'embedding_map';points:{label:string;group:number;xy?:[number,number]}[];links?:{a:number;b:number;sim:number}[];measured?:boolean;model?:string;at:Record<string,number>;end:number}
   | {kind:'retrieval';stages:{key:RetrievalStage;title:string}[];at:Record<string,number>;end:number};
 
-export type RetrievalStage='question'|'embedding'|'search'|'chunks'|'llm'|'answer';
-const STAGE_KEYS=['question','embedding','search','chunks','llm','answer'];
+export type RetrievalStage='question'|'embedding'|'search'|'chunks'|'context'|'llm'|'answer'|'source';
+const STAGE_KEYS=['question','embedding','search','chunks','context','llm','answer','source'];
 
 export const SHAPES=['heart','star','sun','smile','moon','flower','tree','house','cat'];
 const text=(v:unknown,limit:number)=>typeof v==='string'&&v.trim().length>0&&v.length<=limit&&!/[\x00-\x1f]/.test(v);
@@ -49,7 +49,7 @@ export function validateExplainer(scene:Scene){
     if(e.measured&&(!text(e.model,60)||e.points.some(pt=>!Array.isArray(pt.xy)||pt.xy.length!==2||pt.xy.some(v=>!Number.isFinite(v)||Math.abs(v)>.51))||
       !Array.isArray(e.links)||e.links.some(l=>!Number.isInteger(l.a)||!Number.isInteger(l.b)||l.a===l.b||!e.points[l.a]||!e.points[l.b]||!Number.isFinite(l.sim)||Math.abs(l.sim)>1)))fail();
   }else if(e.kind==='retrieval'){
-    if(!Array.isArray(e.stages)||e.stages.length<4||e.stages.length>6||e.stages.some(st=>!STAGE_KEYS.includes(st.key)||!text(st.title,30)))fail();
+    if(!Array.isArray(e.stages)||e.stages.length<3||e.stages.length>8||e.stages.some(st=>!STAGE_KEYS.includes(st.key)||!text(st.title,30)))fail();
   }else fail();
 }
 

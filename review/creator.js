@@ -483,8 +483,17 @@ function renderShorts(kit,project){
 }
 
 /** Title options and tags written with the script: each title copies with one click. */
-/** Upload to YouTube: one-time OAuth setup; then video, thumbnail, subtitles, playlist and Shorts; then edit, schedule or delete them. */
+/** Upload the full video and Shorts independently; then edit, schedule or delete each uploaded item. */
 let youtubeProject=null,youtubeTimer=null,youtubePlaylists=null,youtubeEditing=null;
+let youtubeHasFullVideo=false,youtubeUploadRunning=false;
+function syncShortUploadControl(){
+  const available=!$('yt-shorts-row').hidden;
+  const selected=[...document.querySelectorAll('.yt-short-pick')].some(box=>box.checked);
+  $('yt-short-upload').hidden=!available;
+  $('yt-short-upload').disabled=!available||!youtubeHasFullVideo||youtubeUploadRunning||!selected;
+  $('yt-short-upload-note').hidden=!available;
+  $('yt-short-upload-note').textContent=!youtubeHasFullVideo?'Upload the full video first. Shorts are uploaded separately and link back to it.':'Shorts are separate uploads. Choose when to publish them above, then upload the selected Shorts here.';
+}
 /** "2026-10-24T18:30" in the viewer's time zone, as YouTube's UTC time; and back. */
 const toUtc=local=>local?new Date(local).toISOString().replace(/\.\d{3}Z$/,'Z'):null;
 const toLocal=utc=>{if(!utc)return '';const d=new Date(utc),pad=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;};
@@ -562,6 +571,10 @@ async function loadYouTube(project){
   youtubeProject=project;
   const yt=await api(`/api/youtube?project=${project.id}`);
   const running=yt.upload?.status==='running',mine=yt.upload?.project===project.id;
+  youtubeHasFullVideo=!!(yt.uploaded?.video_id||(mine&&yt.upload.result?.video_id));youtubeUploadRunning=running;
+  if(mine&&yt.upload?.status==='complete'&&yt.upload.upload_type==='shorts'){
+    for(const box of document.querySelectorAll('.yt-short-pick'))box.checked=false;
+  }
   $('yt-setup').hidden=yt.configured;
   $('yt-connect').hidden=!yt.configured||yt.connected;
   $('yt-ready').hidden=!yt.connected;
@@ -572,7 +585,8 @@ async function loadYouTube(project){
   youtubeCanComment=!!yt.can_comment;youtubeCanAnalyze=!!yt.can_analyze;
   renderUploaded(yt.uploaded||(mine&&yt.upload.result)||null);
   $('yt-upload').disabled=running;
-  $('yt-upload').textContent=yt.uploaded?.video_id?'Upload again (as a new video)':'Upload to YouTube';
+  syncShortUploadControl();
+  $('yt-upload').textContent=yt.uploaded?.video_id?'Upload full video again':'Upload full video';
   $('yt-progress').textContent=running?`${mine?'':'Another video: '}${yt.upload.step} ${yt.upload.percent}%`:mine&&yt.upload.status==='failed'?`Upload failed: ${yt.upload.error}`:'';
   $('yt-progress-wrap').hidden=!(running&&mine);$('yt-progress-fill').style.width=`${running?yt.upload.percent||0:0}%`;
   clearTimeout(youtubeTimer);
@@ -758,7 +772,7 @@ function renderYouTube(project,kit){
   if(fresh||!$('yt-description').value)$('yt-description').value=withLinks(kit.description||'',kit.links||[]);
   $('yt-link-previous-row').hidden=!kit.previous_video;
   youtubeCounts();
-  // What will be uploaded: thumbnail, which video, subtitles and each Short (chosen one by one).
+  // The main action uploads only the full video; Shorts have their own action.
   if($('yt-summary-thumb').getAttribute('src')!==kit.thumbnail_url)$('yt-summary-thumb').src=kit.thumbnail_url;
   const facts=[[kit.outdated?'Video: your last finished render (made before the latest updates)':`Video: ${project.video_url?'1080p final render':'720p draft render'}`,kit.outdated?'warn':''],
     ['Thumbnail: the cover shown above',''],[`Tags: ${(kit.tags||[]).length}${kit.tags_chars?` (${kit.tags_chars}/500 characters)`:''}`,''],
@@ -768,8 +782,10 @@ function renderYouTube(project,kit){
   const shorts=(kit.shorts||[]).map((s,i)=>({...s,number:i+1})).filter(s=>s.url);
   $('yt-shorts-row').hidden=!shorts.length;
   if(fresh||$('yt-short-picks').children.length!==shorts.length)$('yt-short-picks').replaceChildren(...shorts.map(s=>{
-    const label=element('label',undefined,'check');const box=element('input');box.type='checkbox';box.checked=true;box.value=String(s.number);box.className='yt-short-pick';
+    const label=element('label',undefined,'check');const box=element('input');box.type='checkbox';box.checked=false;box.value=String(s.number);box.className='yt-short-pick';
+    box.onchange=syncShortUploadControl;
     label.append(box,element('span',`Short ${s.number}: ${s.hook}`));return label;}));
+  syncShortUploadControl();
   if(fresh){
     // Loaded directly, not through guarded(): opening a project is itself guarded, which would skip this silently.
     youtubeProject=project;$('yt-playlist-choice').replaceChildren();loadYouTube(project).catch(e=>message(e.message));
@@ -785,22 +801,29 @@ $('yt-connect-btn').onclick=()=>guarded(async()=>{
   setTimeout(()=>check().catch(()=>{}),3000);
 });
 $('yt-disconnect').onclick=()=>guarded(async()=>{if(!confirm('Disconnect this YouTube channel from VisualForge?'))return;await api('/api/youtube/disconnect',{});youtubePlaylists=null;await loadYouTube(youtubeProject);});
-$('yt-upload').onclick=()=>guarded(async()=>{
+async function uploadToYouTube(kind){
   const p=youtubeProject,choice=$('yt-playlist-choice').value,v=uploadVisibility.value();
   const title=$('yt-title').value.trim(),description=$('yt-description').value.trim();
-  if(!title)throw new Error('Write a title for the video.');
-  if(!description)throw new Error('The description is empty.');
   const picks=[...document.querySelectorAll('.yt-short-pick')].filter(b=>b.checked).map(b=>Number(b.value));
+  if(kind==='video'&&!title)throw new Error('Write a title for the video.');
+  if(kind==='video'&&!description)throw new Error('The description is empty.');
+  if(kind==='shorts'&&!picks.length)throw new Error('Select at least one Short to upload.');
+  if(kind==='shorts'&&!youtubeHasFullVideo)throw new Error('Upload the full video first. Shorts will link back to it.');
   const shown=v.publish_at?`scheduled for ${whenText(v.publish_at)}`:v.privacy;
-  const extras=[picks.length?`${picks.length} Short${picks.length>1?'s':''}`:'',!$('yt-captions-row').hidden&&$('yt-captions').checked?'subtitles':''].filter(Boolean).join(' and ');
-  if(!confirm(`Upload "${title}" to YouTube (${shown})${extras?` with ${extras}`:''}${$('yt-notify').checked?'':', without notifying subscribers'}?`))return;
-  await api(`/api/projects/${p.id}/youtube`,{title,description,...v,notify:$('yt-notify').checked,
-    ...(choice==='new'?{new_playlist:$('yt-new-playlist').value}:choice?{playlist_id:choice}:{}),
-    captions:!$('yt-captions-row').hidden&&$('yt-captions').checked,shorts:$('yt-shorts-row').hidden?false:picks,
-    link_previous:!$('yt-link-previous-row').hidden&&$('yt-link-previous').checked});
+  const isShorts=kind==='shorts';
+  const label=isShorts?`${picks.length} selected Short${picks.length===1?'':'s'} separately`:'full video only';
+  if(!confirm(`Upload ${isShorts?label:`"${title}" (${label})`} to YouTube (${shown})${$('yt-notify').checked?'':', without notifying subscribers'}?`))return;
+  const body=isShorts?{upload_type:'shorts',shorts:picks,...v,notify:$('yt-notify').checked}:
+    {upload_type:'video',title,description,...v,notify:$('yt-notify').checked,
+      ...(choice==='new'?{new_playlist:$('yt-new-playlist').value}:choice?{playlist_id:choice}:{}),
+      captions:!$('yt-captions-row').hidden&&$('yt-captions').checked,
+      link_previous:!$('yt-link-previous-row').hidden&&$('yt-link-previous').checked};
+  await api(`/api/projects/${p.id}/youtube`,body);
   youtubePlaylists=null;  // the new video may have created a playlist
   await loadYouTube(p);
-});
+}
+$('yt-upload').onclick=()=>guarded(()=>uploadToYouTube('video'));
+$('yt-short-upload').onclick=()=>guarded(()=>uploadToYouTube('shorts'));
 
 /** The description with the series links after its opening paragraph (the search hook stays first). */
 function withLinks(text,links){

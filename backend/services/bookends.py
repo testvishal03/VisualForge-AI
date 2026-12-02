@@ -1,8 +1,8 @@
 """Narrated intro and outro: what the voice says, how long the bookends last, and where their audio sits.
 
-The intro welcomes viewers to the channel and names today's topic; the outro points to the next
-lesson and asks for a like, share and subscribe. Both are spoken by the episode's voice (with its
-pronunciation dictionary) and timed by measured words, so the visuals react to what is said.
+The intro follows an optional cold hook with a short channel welcome and lesson title; the outro
+recaps the final teaching point, previews the next lesson, and closes with a concise CTA. Both are
+spoken by the episode's voice (with its pronunciation dictionary) and timed by measured words.
 Bookend lengths here must match renderer/src/timeline.ts exactly.
 """
 import json
@@ -75,22 +75,38 @@ def fill(template, values):
 
 def intro_line(values):
     topic = values['topic']
-    text = f"Welcome to {values['channel']}!"
-    text += f" Today's question: {topic}" if topic.endswith('?') else f" Today, we'll learn about {topic}."
-    if values.get('episode') and values.get('series'):
-        text += f" This is episode {values['episode']} of our {values['series']} series."
-    return text + " Let's get started."
+    if topic.endswith('?'):
+        lesson = f"Today, let's answer one big question: {topic}"
+    else:
+        lesson = f"Today, we'll make {topic} easy to understand with a clear example."
+    return f"Welcome to {values['channel']}. {lesson}"
+
+
+def takeaway(project):
+    """A short spoken recap from the final lesson scene, with safe fallbacks for older projects."""
+    scenes = ((project.get('document') or {}).get('scenes') or [])
+    if scenes:
+        final = scenes[-1]
+        headline = (final.get('headline') or '').strip()
+        if headline and headline.casefold() not in {'recap', 'summary', 'key takeaway', 'conclusion'}:
+            return headline.rstrip('.!?') + '.'
+        narration = (final.get('narration') or '').strip()
+        if narration:
+            first = re.split(r'(?<=[.!?])\s+', narration, maxsplit=1)[0].strip()
+            if len(first.split()) <= 24:
+                return first
+    return "We broke this idea into clear steps."
 
 
 def outro_line(values):
-    text = "And that's it for today."
+    text = f"Quick recap: {values['takeaway']}"
     nxt = values.get('next')
     if nxt:
-        text += f" Next time: {nxt}" if nxt.endswith('?') else f" Next time, we'll learn about {nxt}."
-        ask = "subscribe so you don't miss the next lesson."
+        text += f" Next time, we'll answer: {nxt}" if nxt.endswith('?') else f" Next time, we'll explore {nxt}."
+        ask = "Subscribe so you don't miss it."
     else:
-        ask = "subscribe for more lessons like this."
-    return text + f" Thanks for watching! If this helped, like the video, share it with a friend, and {ask}"
+        ask = "Subscribe for more clear visual explainers."
+    return text + f" Thanks for watching {values['channel']}. If this helped, like and share the video. {ask}"
 
 
 def display_title(workspace, project, title):
@@ -119,6 +135,7 @@ def texts(workspace, project, title, style):
         values['episode'] = workspace['episodes'].index(project['id']) + 1
         values['series'] = series_name(workspace.get('name'))
     values['topic'] = spoken_topic(display_title(workspace, project, title))
+    values['takeaway'] = takeaway(project)
     result = {}
     for which, default in (('intro', intro_line), ('outro', outro_line)):
         if style.get(FLAG[which]) and values['topic']:
@@ -132,7 +149,7 @@ def texts(workspace, project, title, style):
         result['outro'] = f"{check['text']} {result['outro']}"
     cold = hook_of(project)
     if cold and 'intro' in result:
-        # The cold open comes first: a curiosity line over a striking scene, then the welcome.
+        # Keep the hook as a cold open, then let the branded intro welcome viewers into the lesson.
         result['intro'] = f"{cold['line']} {result['intro']}"
     return result
 

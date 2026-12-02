@@ -50,6 +50,8 @@ class DirectorTests(unittest.TestCase):
         self.assertIn('three core points',build_video_prompt('Libraries',.5))
         self.assertNotIn('benefits, limitations, one final takeaway',build_video_prompt('Libraries',.5))
         self.assertIn('benefits, limitations, one final takeaway',build_video_prompt('Libraries',2))
+        self.assertIn('starts with a vivid, specific, relatable problem',build_video_prompt('Libraries',.5))
+        self.assertIn('Do not start with a dictionary definition',build_video_prompt('Libraries',.5))
 
     def test_conflicting_model_claim_is_flagged_without_rewriting_narration(self):
         video=script_to_video('Library',SCRIPT)

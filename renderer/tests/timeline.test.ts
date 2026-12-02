@@ -407,7 +407,7 @@ test('pack two explainers accept only faithful data',()=>{
   const map={kind:'embedding_map' as const,points:[{label:'Cat',group:0},{label:'Dog',group:0},{label:'King',group:1},{label:'Banana',group:2}],at:{},end:8};
   validateVideoData({title:'E',scenes:[{...base,explainer:map}]});
   assert.throws(()=>validateVideoData({title:'E',scenes:[{...base,explainer:{...map,points:map.points.slice(0,3)}}]}),/explainer/);
-  validateVideoData({title:'E',scenes:[{...base,explainer:{kind:'retrieval',stages:[{key:'question',title:'Question'},{key:'embedding',title:'Embedding'},{key:'chunks',title:'Closest chunks'},{key:'answer',title:'Answer'}],at:{},end:8}}]});
+  validateVideoData({title:'E',scenes:[{...base,explainer:{kind:'retrieval',stages:[{key:'question',title:'Question'},{key:'embedding',title:'Embedding'},{key:'search',title:'Vector search'},{key:'chunks',title:'Relevant passage'},{key:'context',title:'Context added'},{key:'llm',title:'Language model'},{key:'answer',title:'Answer'},{key:'source',title:'Check source'}],at:{},end:8}}]});
   const placed=mapLayout([0,0,1,2]);
   const d=(a:number[],b:number[])=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   assert.ok(d(placed[0],placed[1])<d(placed[0],placed[2]),'grouped points sit closer than other groups');

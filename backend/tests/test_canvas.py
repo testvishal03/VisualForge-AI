@@ -379,6 +379,19 @@ class AnimationActionTests(unittest.TestCase):
 
 
 class EpisodePromptTests(unittest.TestCase):
+    def test_copy_prompt_teaches_visual_storytelling_and_scene_quality(self):
+        from backend.services.claude_prompt import episode_prompt
+        prompt = episode_prompt('Retrieval-Augmented Generation')
+        for instruction in (
+            'identify its one teaching point',
+            'starting state, the action or change,',
+            'Reuse one concrete example across related scenes',
+            'Do not default to cards',
+            'Time each reveal, movement, highlight,',
+            'the visual proves the spoken point',
+        ):
+            self.assertIn(instruction, prompt)
+
     def test_copy_prompt_defaults_to_seven_minutes_and_supports_thirty(self):
         from backend.services.claude_prompt import episode_prompt
         prompt = episode_prompt('Tokens')

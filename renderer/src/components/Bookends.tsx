@@ -9,6 +9,7 @@ import {palette} from '../presentation';
 import {EXIT_SECONDS, clamp01, easeOut, isIllustrated, lightVideo} from '../transitions';
 import {fitLabel} from '../labels';
 import {BrandMark} from './Branding';
+import {MotionScene} from './MotionScene';
 
 type Look = {base:string;ink:string;muted:string;accent:string;panel:string;line:string};
 
@@ -71,6 +72,7 @@ function BookendCaption({voice, t, colors}:{voice:Bookend; t:number; colors:Look
  * visual with a slow push-in, so the first seconds show the most striking moment of the episode.
  */
 function HookOpen({data, voice, t, fade}:{data:VideoData; voice:Bookend; t:number; fade:number}) {
+  const frame = useCurrentFrame();
   const hook = voice.hook!, scene = data.scenes[hook.scene - 1];
   const words = (voice.beats[0]?.words ?? []).slice(0, hook.line.split(/\s+/).length);
   const shown = words.length ? words.filter(w => t >= w.start + LEAD - .05).length : hook.line.split(/\s+/).length;
@@ -81,6 +83,9 @@ function HookOpen({data, voice, t, fade}:{data:VideoData; voice:Bookend; t:numbe
         <StageBackground id="hook-dots"/>
         <CanvasArt elements={scene.canvas.elements} t={scene.duration + 5}/>
       </svg>
+    </AbsoluteFill>}
+    {!scene?.canvas && scene?.visual && <AbsoluteFill style={{transform:`scale(${zoom})`, opacity:.58*enter}}>
+      <MotionScene scene={scene} style={data.style} globalFrame={frame} first guide={false} light={lightVideo(data.scenes)}/>
     </AbsoluteFill>}
     <AbsoluteFill style={{background:'radial-gradient(ellipse at 50% 45%, #0b102099 0%, #0b1020ee 75%)'}}/>
     <AbsoluteFill style={{display:'flex', alignItems:'center', justifyContent:'center', padding:'0 160px'}}>

@@ -175,8 +175,10 @@ def check(text, title=None, known=(), palette=None):
         return report
     document = document_from_video(video, build_direction(video))
     drawn = set()
+    previous_canvases = []
     for number, (scene, spec) in enumerate(zip(video.scenes, specs), 1):
         if spec is None:
+            previous_canvases.clear()
             continue
         try:
             clean = validate_canvas(spec, sentences(scene.narration))
@@ -190,7 +192,12 @@ def check(text, title=None, known=(), palette=None):
             # What is shown can confuse too: too much at once, too fast, unexplained or unreadable labels.
             from backend.services.visual_clarity import issues as visual_issues
             issues.extend(visual_issues(clean, sentences(scene.narration), number))
+            from backend.services.canvas_quality import issues as animation_issues
+            issues.extend({'level': row['severity'], 'message': row['message'], 'scene': number, 'code': row['code']}
+                          for row in animation_issues(clean, sentences(scene.narration), number, previous_canvases))
+            previous_canvases.append(clean)
         except CanvasError as exc:
+            previous_canvases.clear()
             issues.append(_issue('error', f'Visual block: {exc}.', number))
     report.update(scenes=len(video.scenes), title=video.title)
 

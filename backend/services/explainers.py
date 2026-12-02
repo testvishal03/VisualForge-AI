@@ -47,14 +47,21 @@ def quoted(text):
 
 
 TOKENIZE = r'\btokeni[sz]\w*|\b(?:broken|split|divided|chopped|turned)\s+(?:\w+\s+){0,2}into\s+tokens\b|\btoken\s+IDs?\b'
-RETRIEVAL = r'\bretriev\w*|\bRAG\b'
+RETRIEVAL = (r'\bretriev\w*|\bRAG\b|\b(?:vector database|similarity search|semantic search)\b'
+             r'|\bsearch\w*\b.{0,60}\b(?:chunks?|passages?)\b|\b(?:chunks?|passages?)\b.{0,60}\bsearch\w*\b'
+             r'|\b(?:context|chunks?)\b.{0,60}\b(?:prompt|language model|LLM|AI|answer)\b'
+             r'|\b(?:prompt|language model|LLM|AI)\b.{0,60}\b(?:context|chunks?)\b'
+             r'|\bquestion\s+(?:plus|and)\s+(?:the\s+|those\s+)?(?:retrieved\s+)?chunks?\b')
 EMBED = r'\bembeddings?\b|\bvector space\b|\bclose together\b|\bclusters?\b'
 NEAR = r'\b(?:close|closer|near|nearby|together|similar|cluster\w*)\b'
 # Retrieval stages in pipeline order; a stage is drawn only when the narration names it.
 STAGES = [('question', 'Question', r"\b(?:question|query|asks?)\b"), ('embedding', 'Embedding', r'\b(?:embedding|vector)s?\b'),
           ('search', 'Vector search', r'\b(?:vector database|vector search|similarity search|search\w*)\b'),
-          ('chunks', 'Closest chunks', r'\b(?:chunks?|passages?|documents?)\b'), ('llm', 'Language model', r'\b(?:language model|LLM)s?\b'),
-          ('answer', 'Answer', r'\b(?:answers?|responses?)\b')]
+          ('chunks', 'Relevant passage', r'\b(?:chunks?|passages?|documents?)\b'),
+          ('context', 'Context added', r'\b(?:context|augment\w*|question\s+(?:plus|and)\s+(?:the\s+|those\s+)?(?:retrieved\s+)?chunks?)\b'),
+          ('llm', 'Language model', r'\b(?:language model|LLM|AI)s?\b'),
+          ('answer', 'Answer', r'\b(?:answers?|responses?)\b'),
+          ('source', 'Check source', r'\b(?:source link|citation|cite|cited)\b')]
 
 
 def map_items(parts):
@@ -133,7 +140,7 @@ def plan(scene):
     if re.search(RETRIEVAL, text, re.I) and re.search(r'\b(?:chunks?|documents?|passages?)\b', text, re.I):
         stages = [(key, title, first(parts, pattern), pattern) for key, title, pattern in STAGES]
         stages = [s for s in stages if s[2] is not None]
-        if len(stages) >= 4:
+        if len(stages) >= 3:
             return {'kind': 'retrieval', 'stages': [{'key': key, 'title': title} for key, title, _, _ in stages],
                     'cues': {key: (index, pattern.replace(r'\b', '')) for key, _, index, pattern in stages}}
     items = map_items(parts)

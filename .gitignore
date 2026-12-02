@@ -41,3 +41,9 @@ data/embedding-cache/
 # Headless generation (backend/scripts/make_video.py)
 data/headless/
 output/
+
+# codex
+.codex/
+
+# Generated files from the studio
+graphify-out/

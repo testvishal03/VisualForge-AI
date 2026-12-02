@@ -423,7 +423,8 @@ class Uploads:
         if self.busy():
             raise ValueError('An upload is already running.')
         self.youtube.access_token()  # fail now, not in the background, when not connected
-        self.state = {'status': 'running', 'project': project_id, 'step': 'Starting', 'percent': 0, 'started': time.time()}
+        self.state = {'status': 'running', 'project': project_id, 'upload_type': plan.get('upload_type', 'video'),
+                      'step': 'Starting', 'percent': 0, 'started': time.time()}
         self.thread = threading.Thread(target=self.run, args=(project_id, folder, plan), daemon=True)
         self.thread.start()
 
@@ -431,10 +432,14 @@ class Uploads:
         self.state.update(step=text, **({'percent': round(percent)} if percent is not None else {}))
 
     def run(self, project_id, folder, plan):
+        if plan.get('upload_type') == 'shorts':
+            self.run_shorts(project_id, folder, plan)
+            return
         record = {'uploaded': time.time(), 'requested_privacy': plan['privacy'], 'notes': [], **({'publish_at': plan['publish_at']} if plan.get('publish_at') else {})}
         try:
-            shorts = plan.get('shorts') or []
-            share = 70 if shorts else 90
+            # A full-video upload is intentionally independent of Shorts.
+            shorts = []
+            share = 90
             self.step('Uploading the video', 0)
             video = self.youtube.upload(plan['video'], snippet(plan['title'], plan['description'], plan['tags']), plan['privacy'],
                                         lambda done: self.step('Uploading the video', done * share), plan.get('publish_at'), plan.get('notify', True))
@@ -488,6 +493,41 @@ class Uploads:
                 record['notes'].append(f'Stopped after the main video: {exc}')
                 write_json_atomic(folder/'youtube.json', record)
             self.state.update(status='failed', error=str(exc)[:400], result=record if record.get('video_id') else None)
+
+    def run_shorts(self, project_id, folder, plan):
+        """Upload selected Shorts separately, preserving the existing full-video record."""
+        record = uploaded(folder)
+        if not record or not record.get('video_id'):
+            self.state.update(status='failed', error='Upload the full video before uploading Shorts.', result=None)
+            return
+        record['shorts'] = list(record.get('shorts') or [])
+        shorts = plan.get('shorts') or []
+        if not shorts:
+            self.state.update(status='failed', error='Select one or more Shorts to upload.', result=record)
+            return
+        try:
+            total = len(shorts)
+            for number, short in enumerate(shorts, 1):
+                label = f'Uploading Short {number} of {total}'
+                base = (number - 1) * 90 / total
+                self.step(label, base)
+                description = f"{short['hook']}\n\nFull video: {plan['full_video_url']}\n\n#Shorts"
+                made = self.youtube.upload(
+                    short['file'], snippet(short['title'], description, plan.get('tags') or []), plan['privacy'],
+                    lambda done, label=label, base=base: self.step(label, base + done * 90 / total),
+                    plan.get('publish_at'), plan.get('notify', True))
+                record['shorts'].append({
+                    'video_id': made['id'], 'url': f"https://youtube.com/shorts/{made['id']}", 'title': short['title'],
+                    'privacy': (made.get('status') or {}).get('privacyStatus', plan['privacy']),
+                    **({'publish_at': plan['publish_at']} if plan.get('publish_at') else {}),
+                })
+                # Persist each Short immediately so a later failure does not hide successful uploads.
+                write_json_atomic(folder/'youtube.json', record)
+            self.state.update(status='complete', step='Shorts uploaded', percent=100, result=record)
+        except Exception as exc:
+            record.setdefault('notes', []).append(f'Shorts upload stopped: {exc}')
+            write_json_atomic(folder/'youtube.json', record)
+            self.state.update(status='failed', error=str(exc)[:400], result=record)
 
 
 NEXT_LINE = 'Next in this series:'
@@ -576,6 +616,34 @@ def episode_plan(jobs, project, body):
     publish_at = schedule(body.get('publish_at'))
     if publish_at:
         plan['publish_at'] = publish_at
+    upload_type = body.get('upload_type', 'video')
+    if upload_type not in ('video', 'shorts'):
+        raise ValueError('Choose a full video or Shorts upload.')
+    if upload_type == 'shorts':
+        existing = uploaded(folder)
+        if not existing or not existing.get('video_id'):
+            raise ValueError('Upload the full video first. Shorts are uploaded separately and link back to it.')
+        chosen = body.get('shorts')
+        available = project.get('publish', {}).get('shorts') or []
+        if not isinstance(chosen, list) or not chosen or any(type(number) is not int or number < 1 or number > len(available) for number in chosen):
+            raise ValueError('Select one or more available Shorts to upload.')
+        specs = seo.get('shorts') or []
+        ready = {s['url'].split('?')[0] for s in kit.get('shorts') or [] if s.get('url')}
+        shorts = []
+        for number, short in enumerate(available, 1):
+            if number not in chosen:
+                continue
+            if short.get('file') and f"/media/{project['id']}/short/{number}" in ready:
+                spec = specs[number - 1] if number <= len(specs) else {}
+                shorts.append({'file': folder/short['file'], 'hook': short['hook'],
+                               'title': spec.get('title') or f"{short['hook']} #Shorts"})
+        if not shorts:
+            raise ValueError('The selected Shorts are not ready. Regenerate the publish kit and try again.')
+        return {'upload_type': 'shorts', 'full_video_url': existing.get('url') or f"https://youtu.be/{existing['video_id']}",
+                'shorts': shorts, 'tags': plan['tags'], 'privacy': privacy, 'notify': plan['notify'],
+                **({'publish_at': publish_at} if publish_at else {})}
+    # The full-video action never includes Shorts; those have their own upload action.
+    plan['upload_type'] = 'video'
     if kit.get('captions_url') and body.get('captions', True):
         plan['captions'] = folder/project['publish']['captions']['file']
     # Playlist: an existing one chosen by id, a new one by name, or none.
@@ -592,20 +660,6 @@ def episode_plan(jobs, project, body):
         workspace = getattr(jobs.workspaces, 'for_project', lambda _: None)(project['id'])
         if workspace and workspace.get('kind') == 'series':
             plan['playlist'] = workspace['name']
-    # shorts: true (all), false (none) or the list of Short numbers to upload.
-    chosen = body.get('shorts', True)
-    if chosen is not False:
-        if chosen is not True and (not isinstance(chosen, list) or any(type(n) is not int for n in chosen)):
-            raise ValueError('Choose which Shorts to upload.')
-        specs, ready = seo.get('shorts') or [], {s['url'].split('?')[0] for s in kit.get('shorts') or [] if s.get('url')}
-        plan['shorts'] = []
-        for number, short in enumerate(project['publish'].get('shorts') or [], 1):
-            if chosen is not True and number not in chosen:
-                continue
-            if short.get('file') and f"/media/{project['id']}/short/{number}" in ready:
-                spec = specs[number - 1] if number <= len(specs) else {}
-                plan['shorts'].append({'file': folder/short['file'], 'hook': short['hook'],
-                                       'title': spec.get('title') or f"{short['hook']} #Shorts"})
     return plan
 
 

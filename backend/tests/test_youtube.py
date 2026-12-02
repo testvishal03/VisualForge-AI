@@ -261,7 +261,7 @@ class YouTubeTests(unittest.TestCase):
         self.youtube.upload(video, yt.snippet('Test', 'About', []), 'private', notify=False)
         self.assertIn('notifySubscribers=false', next(u for m, u, *_ in reversed(self.google.requests) if 'uploadType=resumable' in u))
 
-    def test_episode_plan_takes_the_edited_description_and_chosen_shorts(self):
+    def test_episode_plan_separates_full_video_and_explicit_shorts(self):
         folder = self.root/'p1'
         folder.mkdir()
         project = {'id': 'p1', 'topic': 'ML', 'render': {'file': 'video.mp4'}, 'source': {'seo': {'shorts': [{'title': 'One'}, {'title': 'Two'}]}},
@@ -271,10 +271,16 @@ class YouTubeTests(unittest.TestCase):
                                  'store': type('Store', (), {'folder': lambda self, i: folder})()})()
         plan = yt.episode_plan(jobs, project, {'title': ' Mine ', 'description': 'Edited', 'shorts': [2], 'notify': False})
         self.assertEqual((plan['title'], plan['description'], plan['notify']), ('Mine', 'Edited', False))
-        self.assertEqual([s['title'] for s in plan['shorts']], ['Two'])
+        self.assertEqual(plan['upload_type'], 'video')
+        self.assertNotIn('shorts', plan, 'the full-video action must never include Shorts')
         self.assertEqual(yt.episode_plan(jobs, project, {})['description'], 'Kit text')
-        self.assertEqual(yt.episode_plan(jobs, project, {'shorts': False}).get('shorts'), None)
-        for bad in ({'description': '  '}, {'shorts': ['1']}):
+        with self.assertRaisesRegex(ValueError, 'Upload the full video first'):
+            yt.episode_plan(jobs, project, {'upload_type': 'shorts', 'shorts': [2]})
+        (folder/'youtube.json').write_text(json.dumps({'video_id': 'full1', 'url': 'https://youtu.be/full1'}), encoding='utf-8')
+        shorts_plan = yt.episode_plan(jobs, project, {'upload_type': 'shorts', 'shorts': [2]})
+        self.assertEqual(shorts_plan['full_video_url'], 'https://youtu.be/full1')
+        self.assertEqual([s['title'] for s in shorts_plan['shorts']], ['Two'])
+        for bad in ({'description': '  '}, {'upload_type': 'shorts', 'shorts': ['1']}, {'upload_type': 'shorts', 'shorts': [3]}):
             with self.assertRaises(ValueError):
                 yt.episode_plan(jobs, project, bad)
 
@@ -299,11 +305,29 @@ class YouTubeTests(unittest.TestCase):
         self.assertEqual(uploads.state['status'], 'complete', uploads.state)
         record = yt.uploaded(folder)
         self.assertEqual((record['video_id'], record['privacy'], record['playlist_id']), ('vid1', 'private', 'PL1'))
-        self.assertEqual(record['shorts'][0]['url'], 'https://youtube.com/shorts/vid2')
+        self.assertEqual(record['shorts'], [], 'full-video upload must not upload Shorts even if legacy data is sent')
+        self.assertEqual(self.google.videos, 1)
         self.assertTrue(any('private' in note for note in record['notes']))
         self.assertTrue(any('Thumbnail not set' in note for note in record['notes']))
         self.assertTrue(record['captions'])
         self.assertIn(b'"videoId": "vid1"', self.google.caption_upload)
+
+        project = {'id': 'p1', 'topic': 'ML', 'render': {'file': 'video.mp4'},
+                   'source': {'seo': {'shorts': [{'title': 'Why rules fail #Shorts'}]}},
+                   'publish': {'thumbnail': {'file': 'thumbnail.png'}, 'shorts': [{'file': 'short-1.mp4', 'hook': 'Why rules fail'}]}}
+        kit = {'description': 'About ML', 'tags': ['ml'], 'shorts': [{'url': '/media/p1/short/1?v=1'}]}
+        jobs = type('Jobs', (), {'present': lambda self, p: {'publish': kit, 'video_url': '/media/p1/video?v=1'},
+                                 'store': type('Store', (), {'folder': lambda self, i: folder})()})()
+        short_plan = yt.episode_plan(jobs, project, {'upload_type': 'shorts', 'shorts': [1], 'privacy': 'private',
+                                                      'publish_at': '2027-01-01T10:00:00Z'})
+        short_uploads = yt.Uploads(self.youtube)
+        short_uploads.start('p1', folder, short_plan)
+        short_uploads.thread.join(10)
+        self.assertEqual(short_uploads.state['status'], 'complete', short_uploads.state)
+        record = yt.uploaded(folder)
+        self.assertEqual(record['video_id'], 'vid1', 'Shorts upload must preserve the full-video record')
+        self.assertEqual(record['shorts'][0]['url'], 'https://youtube.com/shorts/vid2')
+        self.assertEqual(record['shorts'][0]['publish_at'], '2027-01-01T10:00:00Z')
         short_meta = self.google.metadata['snippet']
         self.assertIn('https://youtu.be/vid1', short_meta['description'])
 
@@ -372,5 +396,12 @@ class UploadRobustnessTests(unittest.TestCase):
             uploads.thread.join(10)
             self.assertEqual(uploads.state['status'], 'complete', uploads.state)
             record = yt.uploaded(root)
-            self.assertEqual(len(record['shorts']), 1)
+            self.assertEqual(record['shorts'], [], 'full-video upload must not include selected Shorts')
             self.assertTrue(any('Subtitles not added' in note for note in record['notes']))
+            shorts = yt.Uploads(youtube)
+            shorts.start('p1', root, {'upload_type': 'shorts', 'full_video_url': record['url'], 'tags': [], 'privacy': 'private',
+                                      'shorts': [{'file': root/'short-1.mp4', 'hook': 'H', 'title': 'H #Shorts'}]})
+            shorts.thread.join(10)
+            self.assertEqual(shorts.state['status'], 'complete', shorts.state)
+            record = yt.uploaded(root)
+            self.assertEqual(len(record['shorts']), 1)

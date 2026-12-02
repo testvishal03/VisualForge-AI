@@ -40,9 +40,27 @@ After EVERY paragraph, add a fenced block that designs that scene's 2D animation
 {"elements": [ ... ]}
 ```
 
-Design a different picture for every scene, the way a motion designer would: a fan-out of risks, a
+TEACHING AND VISUAL PLANNING
+- Before designing each scene, identify its one teaching point. The visual must demonstrate that point,
+  not merely decorate it: show the objects or ideas being explained and the relationship between them.
+- Build important explanations as a tiny visual story: show the starting state, the action or change,
+  then the result. Reveal those stages on the sentence that explains each one.
+- Reuse one concrete example across related scenes so viewers can follow it as the explanation deepens.
+  Keep its names, values, colours, and meaning consistent from scene to scene.
+- Choose a visual form that fits this exact idea: for example, a flow for a process, a before/after for
+  a contrast, a map for relationships, a timeline for sequence, or a worked example for a calculation.
+  Do not default to cards, and do not change a useful diagram just to make the layout look different.
+- Animate only to explain a change, relationship, or sequence. Time each reveal, movement, highlight,
+  and transition to the sentence that describes it. Keep labels short and use the same words as narration.
+- Keep the scene understandable on a phone: one main focal point, readable labels, clear spacing, and
+  no decorative elements that compete with the concept.
+- Before finishing, check every scene against its narration: the visual proves the spoken point, the
+  example and values agree, each new term is labelled when introduced, and no unsupported fact is added.
+
+Design the picture for each teaching point, the way a motion designer would: a fan-out of risks, a
 pipeline, a cycle, a before/after, a chat exchange, a "BLOCKED" stamp, a packet travelling between
-boxes. Never reuse the same arrangement twice in a row. Use short on-screen labels of 1–5 words that
+boxes. Keep a useful diagram across related scenes when its state changes; avoid repeating a static arrangement.
+Use short on-screen labels of 1–5 words that
 summarise the idea. Every element appears when its sentence is spoken, so build the picture up step by step.
 Label the things the narration talks about with the words it uses ("Learning rate", "Agent", "Test data"):
 a labelled element glows each time the narrator says its name, so viewers always know what is meant.
@@ -120,6 +138,38 @@ Animation actions (any element; build scenes that MOVE, not only appear):
 
 Use real, consistent numbers: if the narration says the model predicts 79, the plot and counter show 79.
 Prefer these data visuals whenever the idea is about data, fitting, distance, probability or measuring a model.
+
+SHOW THE MECHANISM, IN SYNC WITH THE VOICE
+- Plan the lesson privately as question -> example -> mechanism -> result -> limitation -> recap.
+  Output only the requested narration and supported visual/publish blocks; do not output your planning notes.
+- When narration describes splitting, retrieving, converting, passing, filling, or updating, show the
+  named operation, not just boxes appearing beside an arrow. A "mover" carries the named data between
+  existing element ids; "moveTo" changes an object's position; "out" removes the old state when the
+  replacement appears. Use computed diagrams for mathematical mechanisms. Never invent new JSON types.
+- Tie each operation's "at" and optional "word" to the sentence and exact spoken word describing it.
+  Source and destination must already be visible. A packet's "dur" must fit before the paragraph ends.
+  For example, when sentence 1 says "passes the question", a supported element is:
+  {"type":"mover","from":"question","to":"model","text":"Question","color":"cyan","at":1,"word":"passes","dur":1.2}
+  Include the referenced "question" and "model" elements in that same block; this is syntax guidance,
+  not an instruction to add those objects when the narration does not discuss them.
+- Follow the same concrete example through adjacent scenes. Keep the SAME id and type for the same
+  continuing object; do not recycle its id for a different concept. Keep its colour and meaning stable.
+- Guide focus with "dim", "pulse", or a camera detail view when helpful. Keep the relevant labels,
+  endpoints, and result visible; return to "zoom":1 for an overview. Do not add camera motion as filler.
+- Choose the mechanism from the topic, and only when the narration supports it:
+  RAG: document -> chunks -> retrieved passage -> question plus context -> model -> sourced answer.
+  Distinguish document preparation from question-time retrieval. Show the quoted passage supporting the
+  answer; a citation is not proof of correctness, and RAG does not guarantee a correct answer.
+  Tokens/context: show the quoted text splitting, then pieces entering a bounded context window;
+  do not claim that one word always equals one token or invent a measured tokenizer result.
+  Embeddings: label illustrative positions as illustrative; highlight a distance/relationship that the
+  narration explains instead of using an unlabelled cloud of dots.
+  Networks/training: show forward signal flow or actual computed updates using the same spoken values;
+  do not show a generic brain icon as an explanation of learning.
+- Quality pass before output: process scenes must contain a visible operation, not only typing,
+  pop-ins, glow, or a zoom. Definition and comparison scenes can remain still when that is clearest.
+  Remove unrelated objects as focus changes. Keep on-screen text brief and check the diagram at phone size.
+  Keep a continuous example when it helps understanding rather than forcing a new layout at every cut.
 
 PUBLISHING (YouTube title, description and tags)
 After the last visual block, add ONE block that the app uses for publishing (it is never narrated):
