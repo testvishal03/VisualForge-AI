@@ -23,6 +23,9 @@ def perform(jobs,project,folder):
         if project['source'].get('approval_required') and project.get('document'):
             from backend.services.run_state import fingerprint
             if project.get('storyboard_approved') == fingerprint(project['document']):
+                from backend.services.opening_review import approved, preview
+                if project['source'].get('opening_review_required') and not approved(jobs,project):
+                    return preview(jobs,project,folder)
                 return jobs._perform(project,'render_draft' if project['source']['profile']=='draft' else 'render',None,'',folder)
         return jobs._perform(project,'generate',None,'',folder)
     from backend.services.long_video import perform as chapter_task,save
@@ -41,4 +44,7 @@ def perform(jobs,project,folder):
     else:
         project=save(jobs.store,project,{'approve_script':True})
     if jobs.cancel.is_set():raise InterruptedError('Cancelled')
+    from backend.services.opening_review import approved, preview
+    if project['source'].get('opening_review_required') and not approved(jobs,project):
+        return preview(jobs,project,folder)
     chapter_task(jobs,project,'long_render_draft' if project['source']['profile']=='draft' else 'long_render',None)

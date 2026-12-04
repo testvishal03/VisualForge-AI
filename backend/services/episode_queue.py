@@ -43,7 +43,7 @@ def start_script_project(store, jobs, *, workspace_id, text, title=None, profile
         title = title or (normalize_topic(converted['title']) if converted['title'] else None)
     project = create_script(store, title, text, specs=specs or None, source={
         'mode': 'script', 'text': text, 'profile': profile, 'review_first': reviewed or not (render_now or automatic),
-        'automatic': automatic, 'approval_required': reviewed, **({'seo': seo} if seo else {})})
+        'automatic': automatic, 'approval_required': reviewed, 'opening_review_required': reviewed, **({'seo': seo} if seo else {})})
     if 'long_video' in project and not automatic:
         project['source']['automatic'] = True
         write_json_atomic(store.folder(project['id'])/'project.json', project)

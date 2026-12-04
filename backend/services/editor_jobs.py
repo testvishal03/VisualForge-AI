@@ -65,13 +65,16 @@ class EditorJobs:
                 raise ValueError('Another task is running. Wait or cancel it first.')
             project = self.store.load(project_id)
             self.workspaces.require_active(project_id)
+            if action in {'render', 'render_draft', 'long_render', 'long_render_draft'}:
+                from backend.services.opening_review import require
+                require(self, project)
             if 'long_video' in project:
-                if action not in {'long_outline', 'long_scripts', 'long_visuals', 'long_audio', 'long_adjust', 'long_render_draft', 'long_render', 'long_scene_motion', 'long_scene_replan', 'long_scene_regenerate', 'long_scene_audio', 'long_scene_style_preview', 'long_scene_prepare_example', 'auto_generate', 'expand_script', 'visual_preview', 'propose_visual'}:
+                if action not in {'long_outline', 'long_scripts', 'long_visuals', 'long_audio', 'long_adjust', 'long_render_draft', 'long_render', 'long_scene_motion', 'long_scene_replan', 'long_scene_regenerate', 'long_scene_audio', 'long_scene_style_preview', 'long_scene_prepare_example', 'auto_generate', 'expand_script', 'visual_preview', 'propose_visual', 'opening_preview'}:
                     raise ValueError('Choose a chapter workflow action.')
                 if action == 'long_adjust' and uid not in {c['id'] for c in project['long_video']['chapters']}:
                     raise ValueError('Select a valid chapter.')
             else:
-                if action not in {'draft', 'generate', 'audio', 'preview', 'motion', 'regenerate', 'render', 'render_draft', 'replan', 'style_preview', 'story_preview', 'prepare_example', 'auto_generate', 'expand_script', 'visual_preview', 'propose_visual'}:
+                if action not in {'draft', 'generate', 'audio', 'preview', 'motion', 'regenerate', 'render', 'render_draft', 'replan', 'style_preview', 'story_preview', 'prepare_example', 'auto_generate', 'expand_script', 'visual_preview', 'propose_visual', 'opening_preview'}:
                     raise ValueError('Unknown task')
                 if action == 'draft' and project['document'] is not None:
                     raise ValueError('Create a new project to generate a new full draft')
@@ -109,6 +112,9 @@ class EditorJobs:
             write_json_atomic(folder/'last-job.json', self.state)
 
     def _perform(self, project, action, uid, instructions, folder):
+        if action == 'opening_preview':
+            from backend.services.opening_review import preview
+            return preview(self, project, folder)
         if action=='propose_visual':
             from backend.services.episode_review import propose
             return propose(self,project,uid,instructions)
@@ -199,17 +205,19 @@ class EditorJobs:
                 self.store.approve_storyboard(project['id'], project['revision'])
                 project = self.store.load(project['id'])
             action = 'render_draft' if project.get('source',{}).get('profile')=='draft' else 'render'
-        profile = 'draft' if action in {'render_draft','motion','style_preview','story_preview'} else 'final'
+        profile = 'draft' if action in {'render_draft','motion','style_preview','story_preview','opening_sample'} else 'final'
         if action=='render_draft': action='render'
         document = project['document']
         if action == 'render':
+            from backend.services.opening_review import require
+            require(self, project)
             from backend.services.script_review import require_approval
             require_approval(project)
             require_export_quality(document)
         video = validate_document(document)
         from backend.services.teaching_plan import plan_document, timed_plan
         from backend.services.run_state import fingerprint
-        write_json_atomic(folder/'teaching-plan.json', {'document_key':fingerprint(document), 'scenes':plan_document(document)})
+        write_json_atomic(folder/('opening-teaching-plan.json' if action=='opening_sample' else 'teaching-plan.json'), {'document_key':fingerprint(document), 'scenes':plan_document(document)})
         def prepare_worked(rows):
             inputs=list(dict.fromkeys(s['visual']['worked']['input'] for s in rows if s['visual'].get('worked')))
             if not inputs:return {}
@@ -263,7 +271,7 @@ class EditorJobs:
             self.store.save(project['id'], project['revision'], revised)
             self.state['message'] = 'Only the selected scene changed. Review its updated text and layout before rendering.'
             return
-        key = self.story_key(project,uid) if action=='story_preview' else self.output_key(project, uid if action in {'preview','motion'} else None, profile)
+        key = project['_opening_key'] if action=='opening_sample' else self.story_key(project,uid) if action=='story_preview' else self.output_key(project, uid if action in {'preview','motion'} else None, profile)
         record = project.get('story_render') if action=='story_preview' else project.get('style_render') if action=='style_preview' else project.get('motion_previews',{}).get(uid) if action=='motion' else project['previews'].get(uid) if action == 'preview' else project.get('draft_render' if profile=='draft' else 'render') if action == 'render' else None
         if record and record['key']==key:
             target = folder/record['file']
@@ -386,8 +394,10 @@ class EditorJobs:
             data['scenes']=preview_scenes(data['scenes'],{s['id']:math.ceil((s['duration']+.5)*30)/30 for s in data['scenes']})
             self.state['sample_scene_ids']=[s['id'] for s in data['scenes']]
             self.state['message']='Visual preview uses complete scenes. Narrated intros and outros are included with selected excerpts when available.'
-        data['style']=self.workspaces.style(project['id'])
-        if action not in {'preview','motion','style_preview','story_preview'}:
+        data['style']=project.get('_opening_style',self.workspaces.style(project['id']))
+        if action=='opening_sample':
+            data['style']={**data['style'],'showOutro':False,'endScreen':False}
+        if action not in {'preview','motion','style_preview','story_preview','opening_sample'}:
             # The episode's parts: the description's YouTube chapters (nothing is drawn on the video).
             from backend.services.sections import for_document as episode_parts
             parts = episode_parts(document, (project.get('source') or {}).get('seo'))
@@ -401,6 +411,9 @@ class EditorJobs:
         # Spoken channel welcome and sign-off for the bookends this video shows.
         from backend.services.bookends import narrate
         narrate(self, project, data, folder, py)
+        if action=='opening_sample':
+            from backend.services.opening_review import trim
+            opening_seconds=trim(data)
         if action == 'render':
             from backend.services.production_validation import timing_issues, publishing_issues
             from backend.services.director import sentences
@@ -428,7 +441,7 @@ class EditorJobs:
             effects = effects_track(data, self.root)
             if effects:
                 data['style']['effects'] = effects
-        props =folder/'story-props.json' if action=='story_preview' else folder/'style-props.json' if action=='style_preview' else folder/f'motion-{uid}-props.json' if action=='motion' else folder/'preview-props.json' if action == 'preview' else folder/('draft-props.json' if profile=='draft' else 'render-props.json')
+        props =folder/'opening-props.json' if action=='opening_sample' else folder/'story-props.json' if action=='story_preview' else folder/'style-props.json' if action=='style_preview' else folder/f'motion-{uid}-props.json' if action=='motion' else folder/'preview-props.json' if action == 'preview' else folder/('draft-props.json' if profile=='draft' else 'render-props.json')
         if action == 'preview':
             data['previewTotal'] = len(document['scenes'])
         write_json_atomic(props, {'videoData': data})
@@ -437,9 +450,9 @@ class EditorJobs:
             at = min(data['scenes'][0]['duration']+.2,max(data['scenes'][0]['visual'].get('revealAt', [0]) or [0])+0.6)
             render(['still', 'VisualForgeVideo', pending, f'--props={props}', f'--frame={int(at*30)}'], 'preview')
         else:
-            name='story' if action=='story_preview' else 'style' if action=='style_preview' else f'motion-{uid}' if action=='motion' else 'draft' if profile=='draft' else 'video'
+            name='opening' if action=='opening_sample' else 'story' if action=='story_preview' else 'style' if action=='style_preview' else f'motion-{uid}' if action=='motion' else 'draft' if profile=='draft' else 'video'
             pending, final = folder/f'{name}.pending.mp4', folder/f'{name}.mp4'
-            if action in {'render','story_preview'}:
+            if action in {'render','story_preview','opening_sample'}:
                 from backend.services.scene_cache import render_cached
                 render_cached(self,project,data,props,pending,profile,render)
             else:
@@ -450,8 +463,11 @@ class EditorJobs:
             thumbnails(self,project,data,pending,profile)
         pending.replace(final)
         artifact={'key': key, 'file': final.name, 'sha256': file_hash(final), 'profile':profile, 'styled':True}
+        if action=='opening_sample':
+            from backend.services.opening_review import notes
+            artifact.update(seconds=opening_seconds, notes=notes(document), scene_uids=[document['scenes'][s['id']-1]['uid'] for s in data['scenes']])
         if action=='story_preview':artifact.update(start_uid=uid,scene_uids=[document['scenes'][s['id']-1]['uid'] for s in data['scenes']],seconds=sum(math.ceil((s['duration']+.5)*30)/30 for s in data['scenes']))
-        kind='story_render' if action=='story_preview' else 'style_render' if action=='style_preview' else 'motion' if action=='motion' else 'preview' if action == 'preview' else 'draft_render' if profile=='draft' else 'render'
+        kind='opening_render' if action=='opening_sample' else 'story_render' if action=='story_preview' else 'style_render' if action=='style_preview' else 'motion' if action=='motion' else 'preview' if action == 'preview' else 'draft_render' if profile=='draft' else 'render'
         self.store.update_artifact(project['id'], kind, artifact, uid)
         if kind in {'render','draft_render'} and self.publishing:
             from backend.services.publishing import publish_safely
@@ -581,6 +597,8 @@ class EditorJobs:
 
     def present(self, project):
         result = copy.deepcopy(project)
+        from backend.services.opening_review import present as opening_present
+        result['opening_review'] = opening_present(self, project)
         from backend.services.creator_workflow import accepted
         result['accepted'] = accepted(self.store, project)
         result['workspace']=self.workspaces.for_project(project['id'])

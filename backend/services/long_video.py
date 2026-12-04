@@ -293,6 +293,9 @@ def perform(jobs, project, action, uid, instructions='Make this explanation conc
             project['revision'] += 1
             write_json_atomic(folder/'project.json', project)
     elif action in {'long_audio', 'long_render_draft', 'long_render'}:
+        if action != 'long_audio':
+            from backend.services.opening_review import require
+            require(jobs, project)
         if not data['chapters'] or any(not nested.store.load(c['id'])['document'] for c in data['chapters']):
             raise ValueError('Generate all chapter scripts first.')
         if action != 'long_audio' and data['script_approved'] != script_key(jobs.store, project):

@@ -200,7 +200,7 @@ function newCreator(){
 function renderCreator(){
   const project=state.project,live=state.job?.project===project?.id?state.job:null;
   const job=live&&live.status!=='idle'?live:project?.last_job;
-  const running=job?.status==='running',previewing=running&&['visual_preview','propose_visual','motion','long_scene_motion','story_preview'].includes(job?.action),currentUrl=!state.dirty&&(project?.video_url||project?.draft_url);
+  const running=job?.status==='running',previewing=running&&['opening_preview','visual_preview','propose_visual','motion','long_scene_motion','story_preview'].includes(job?.action),currentUrl=!state.dirty&&(project?.video_url||project?.draft_url);
   const previous=!currentUrl&&!running&&project?.previous_export_url;
   const url=currentUrl||previous;
   $('creator-result').hidden=!project;
@@ -290,7 +290,7 @@ $('creator-current').onclick=()=>guarded(()=>openProject(state.job.project));
 function renderPlaylistSuggestion(){
   const w=state.spaces.find(w=>w.id===$('studio-workspace').value);
   $('playlist-suggestion').hidden=!w?.next_topic&&!w?.active_project&&!w?.upcoming_topic;
-  // Which episode the Claude prompt is for: the next topic with no video yet, or any topic chosen here.
+  // Which episode the copied prompt is for: the next topic with no video yet, or any topic chosen here.
   const picker=$('playlist-prompt-topic'),made=new Set((w?.made_topics||[]).map(t=>t.trim().toLowerCase()));
   const topics=w?.topics||[];
   picker.parentElement.hidden=!topics.length;
@@ -340,7 +340,7 @@ async function queueScripts(scripts){
 }
 $('queue-add-script').onclick=()=>guarded(async()=>{
   const text=$('studio-script').value.trim();
-  if(!text){creatorMode='script';updateCreatorInput();throw new Error("Paste Claude's script into the script box first, then queue it.");}
+  if(!text){creatorMode='script';updateCreatorInput();throw new Error('Paste your AI-generated script into the script box first, then queue it.');}
   await queueScripts([{text,title:$('studio-title').value.trim()||undefined}]);
   $('studio-script').value='';$('studio-title').value='';updateCreatorInput();
 });
@@ -355,17 +355,21 @@ $('queue-update-all').onclick=()=>guarded(async()=>{
   renderQueue(rows.filter(row=>row.workspace_id===w));
 });
 $('queue-clear').onclick=()=>guarded(async()=>{await api('/api/queue/clear',{});await loadQueue();});
-/** Copy the Claude prompt for this playlist's next episode; Claude's answer goes into Paste a script. */
-$('playlist-claude-prompt').onclick=()=>guarded(async()=>{
+/** Both assistants use the same production contract and playlist context. */
+async function copyEpisodePrompt(assistant){
   const w=state.spaces.find(w=>w.id===$('studio-workspace').value);if(!w)return;
   const chosen=$('playlist-prompt-topic').value;
   const minutes=Number($('playlist-prompt-minutes').value)||7;
+  // Keep the existing endpoint: its prompt is provider-independent.
   const result=await api(`/api/workspaces/${w.id}/claude-prompt`,{...(chosen?{topic:chosen}:{}),minutes});
   let copied=true;try{await navigator.clipboard.writeText(result.prompt);}catch{copied=false;}
   creatorMode='script';$('studio-title').value=result.topic;updateCreatorInput();
-  if(!copied){$('studio-script').value=result.prompt;$('studio-script').select();}
-  $('playlist-prompt-note').textContent=copied?`Prompt for episode ${result.episode??''} "${result.topic}" (${minutes} minutes) copied. Paste it into Claude, then paste Claude's answer into the script box.`:"Copy blocked by the browser: the prompt is in the script box. Copy it to Claude, then replace it with Claude's answer.";
-});
+  const fallback=$('playlist-prompt-copy');fallback.hidden=copied;fallback.value=copied?'':result.prompt;
+  if(!copied){fallback.focus();fallback.select();}
+  $('playlist-prompt-note').textContent=copied?`Prompt for episode ${result.episode??''} "${result.topic}" (${minutes} minutes) copied for ${assistant}. Paste it into ${assistant}, then paste the complete answer into the script box.`:`Copy blocked by the browser. Press Ctrl+C to copy the selected prompt below into ${assistant}, then paste the complete answer into the script box.`;
+}
+$('playlist-claude-prompt').onclick=()=>guarded(()=>copyEpisodePrompt('Claude'));
+$('playlist-chatgpt-prompt').onclick=()=>guarded(()=>copyEpisodePrompt('ChatGPT'));
 $('playlist-use-next').onclick=()=>guarded(async()=>{const w=state.spaces.find(w=>w.id===$('studio-workspace').value);if(w?.active_project){await openProject(w.active_project);return;}if(w?.next_topic){creatorMode='prompt';$('studio-topic').value=w.next_topic;updateCreatorInput();}});
 let scriptReviewKey='';
 function renderScriptReview(p,running){
@@ -387,7 +391,22 @@ function renderScriptReview(p,running){
   $('visual-preview-area').hidden=!preview;
   if(preview&&$('visual-preview-player').getAttribute('src')!==preview){$('visual-preview-player').src=preview;$('script-review').open=true;}
   if(!preview)$('visual-preview-player').removeAttribute('src');
+  renderOpeningReview(p);
   $('script-review').querySelectorAll('button,textarea,input').forEach(e=>e.disabled=!!running||state.busy||state.pending);
+  $('opening-approve').disabled=!!running||state.busy||state.pending||!p.opening_review?.url||!!state.reviewDirty||!!state.dirty;
+  $('visual-preview-btn').hidden=!!p.opening_review?.required;
+  $('script-approve').textContent=p.opening_review?.required&&!p.opening_review.approved?'Approve script & preview opening':'Approve script & render video';
+}
+function renderOpeningReview(p){
+  const opening=p.opening_review||{},player=$('opening-player');
+  $('opening-review').hidden=!opening.required&&!opening.url;
+  $('opening-status').textContent=opening.url?`${Math.round(opening.seconds)} seconds with measured narration. ${opening.approved?'Opening approved.':'Watch the opening before approving the full video.'}`:'Approve your script to preview roughly the first minute, with complete scenes and synchronized narration.';
+  player.hidden=!opening.url;
+  if(opening.url&&player.getAttribute('src')!==opening.url){player.src=opening.url;$('script-review').open=true;}
+  if(!opening.url&&player.hasAttribute('src')){player.pause();player.removeAttribute('src');player.load();}
+  $('opening-approve').hidden=!opening.url;
+  $('opening-revision').hidden=!opening.url;
+  const notes=$('opening-notes');notes.replaceChildren(...(opening.notes||[]).map(note=>element('li',note)));
 }
 async function saveReviewedScript(){
   await save();
@@ -406,7 +425,23 @@ $('script-save').onclick=()=>guarded(async()=>{await saveReviewedScript();await 
 $('script-approve').onclick=()=>guarded(async()=>{
   await saveReviewedScript();let p=state.project;
   p=await api(`/api/projects/${p.id}/${p.long_video?'long-save':'approve'}`,{revision:p.revision,...(p.long_video?{approve_script:true}:{})});state.project=p;
+  const action=p.opening_review?.required&&!p.opening_review.approved?'opening_preview':p.long_video?(p.source.profile==='draft'?'long_render_draft':'long_render'):(p.source.profile==='draft'?'render_draft':'render');
+  await api(`/api/projects/${p.id}/task`,{revision:p.revision,action});state.busy=true;await poll();
+});
+$('opening-approve').onclick=()=>guarded(async()=>{
+  if(state.reviewDirty||state.dirty)throw new Error('Save your edits and preview the updated opening before approving.');
+  let p=state.project;
+  p=await api(`/api/projects/${p.id}/approve-opening`,{revision:p.revision,preview_key:p.opening_review.key});state.project=p;
   await api(`/api/projects/${p.id}/task`,{revision:p.revision,action:p.long_video?(p.source.profile==='draft'?'long_render_draft':'long_render'):(p.source.profile==='draft'?'render_draft':'render')});state.busy=true;await poll();
+});
+$('opening-edit').onclick=()=>{$('script-review-fields').querySelector('textarea')?.focus();};
+$('opening-revise').onclick=()=>guarded(async()=>{
+  if(state.reviewDirty||state.dirty)throw new Error('Save narration edits before revising a visual.');
+  const p=state.project,uid=p.visual_plan?.scenes?.[0]?.uid;
+  const instructions=$('opening-feedback').value.trim();
+  if(!instructions)throw new Error('Describe what should change in the first scene.');
+  if(!uid)throw new Error('Prepare the visual plan before revising the opening.');
+  await api(`/api/projects/${p.id}/task`,{revision:p.revision,action:'propose_visual',uid,instructions});state.busy=true;await poll();
 });
 $('script-expand').onclick=()=>guarded(async()=>{await saveReviewedScript();const p=state.project;await api(`/api/projects/${p.id}/task`,{revision:p.revision,action:'expand_script'});state.busy=true;await poll();});
 
@@ -429,7 +464,7 @@ function renderVisualPlan(p){
   }
   if(plan.warnings?.length){const notes=element('details');notes.append(element('summary',`${plan.warnings.length} visual review notes`));for(const warning of plan.warnings)notes.append(element('p',`Scene ${warning.scene}: ${warning.message}`,'helper'));box.prepend(notes);}
 }
-$('visual-preview-btn').onclick=()=>guarded(async()=>{await saveReviewedScript();const p=state.project;await api(`/api/projects/${p.id}/task`,{revision:p.revision,action:'visual_preview'});state.busy=true;await poll();});
+$('visual-preview-btn').onclick=()=>guarded(async()=>{await saveReviewedScript();const p=state.project;await api(`/api/projects/${p.id}/task`,{revision:p.revision,action:'opening_preview'});state.busy=true;await poll();});
 $('creator-revise').onclick=()=>guarded(async()=>{if(state.project.accepted){const p=state.project;state.project=await api(`/api/projects/${p.id}/reopen`,{revision:p.revision});await loadSpaces();renderCreator();}$('script-review').open=true;$('script-review').scrollIntoView({behavior:'smooth',block:'start'});});
 $('creator-finish').onclick=()=>guarded(async()=>{if(state.dirty||state.reviewDirty)throw new Error('Save edits and render the updated video before marking it finished.');const p=state.project;state.project=await api(`/api/projects/${p.id}/accept`,{revision:p.revision});await openProject(p.id);message('Video marked finished. Your next playlist topic is now available from New video.');});
 $('creator-settings').onclick=()=>spaceDialog(state.spaces.find(w=>w.id===state.spaceId));

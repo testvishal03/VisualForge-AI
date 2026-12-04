@@ -13,6 +13,14 @@ Open **http://127.0.0.1:8765/**, click **New video**, then either describe an id
 
 First-time setup (Python 3.12 environment, model downloads, `npm install`) is under *First-time setup (Windows)* below.
 
+New videos in the studio use **script review → opening preview → full render**. Approve the script to
+create a narrated, contiguous preview of roughly the first minute. It keeps complete scenes, so short
+videos stay short and a scene may take the preview past one minute. Review the voice, visual timing,
+and opening payoff; edit the narration or propose a replacement first-scene visual if needed. Then
+choose **Approve opening & render full video**. A changed script, visual, voice, pronunciation dictionary,
+theme, or renderer invalidates the approval. This does not mark the finished video accepted or advance
+the playlist. Existing projects and unattended queues retain their previous workflow.
+
 **Owner's guide:** [docs/GUIDE.md](docs/GUIDE.md) covers making an episode step by step, every clarity feature and its setting, YouTube (including viewer retention), backups, the release check, and what to do when something goes wrong.
 
 ## Hand-designed scene visuals (best quality)

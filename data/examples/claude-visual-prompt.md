@@ -1,6 +1,6 @@
-# Prompt for Claude: a script with a hand-designed visual for every scene
+# Prompt for Claude or ChatGPT: a script with a hand-designed visual for every scene
 
-Copy everything below the line into Claude, replace `<TOPIC>` and the length, and paste Claude's whole
+Copy everything below the line into Claude or ChatGPT, replace `<TOPIC>` and the length, and paste the assistant's whole
 answer into **Paste a script** in VisualForge. The `visual` blocks are drawn and animated in sync with
 the narration; they are never read aloud. See `tool-calling-visual.txt` in this folder for a full example.
 
@@ -51,6 +51,16 @@ After EVERY paragraph, add a fenced block that designs that scene's 2D animation
 ```visual
 {"elements": [ ... ]}
 ```
+
+OPENING AND VIEWER PAYOFF
+- In the first scene, show a specific problem, surprising result, or beginner question about the topic.
+  Make its relevance clear immediately; deliver the promise of the proposed title and thumbnail.
+- Within roughly the first minute, give a small visible explanation or worked result, not only a promise.
+  Follow the same example into the mechanism; do not delay useful teaching for an agenda or long preamble.
+- Keep transitions meaningful: carry a relevant object, change its state, then explain the result.
+  Hold a diagram while viewers inspect it; do not add motion or cuts merely to hit an interval.
+- Resolve the opening question in the recap. Make any next-topic bridge a specific learning benefit.
+  Avoid guaranteed outcomes, exaggerated claims, and requests for engagement inside the narration.
 
 TEACHING AND VISUAL PLANNING
 - Before designing each scene, identify its one teaching point. The visual must demonstrate that point,

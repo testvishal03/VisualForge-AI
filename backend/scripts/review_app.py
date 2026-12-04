@@ -298,6 +298,12 @@ def make_server(port=8765, root=ROOT, directory=None):
                 scene_preview=re.fullmatch(r'/media/scene-preview/([a-f0-9]{16})',path)
                 if scene_preview:
                     return self.file_response(root/'backend/.cache/scene-preview'/f'{scene_preview[1]}.mp4')
+                opening_media=re.fullmatch(r'/media/([a-f0-9]{12})/opening',path)
+                if opening_media:
+                    from backend.services.opening_review import ready
+                    project=store.load(opening_media[1]);jobs.workspaces.require_active(project['id'])
+                    if not ready(jobs,project):raise FileNotFoundError('Opening preview is stale or missing')
+                    return self.file_response(store.folder(project['id'])/project['opening_render']['file'])
                 story_media=re.fullmatch(r'/media/([a-f0-9]{12})/story',path)
                 if story_media:
                     project=store.load(story_media[1]);jobs.workspaces.require_active(project['id'])
@@ -540,7 +546,7 @@ def make_server(port=8765, root=ROOT, directory=None):
                                 topic = normalize_topic(text)
                                 document = None
                             render_now = (automatic or bool(body.get('render_now'))) and not reviewed
-                            project = store.create(topic, document, source={'mode':mode, 'text':text, 'minutes':minutes,'profile':profile,'review_first': not render_now,'automatic':automatic,'approval_required':reviewed,'minimum_seconds':0})
+                            project = store.create(topic, document, source={'mode':mode, 'text':text, 'minutes':minutes,'profile':profile,'review_first': not render_now,'automatic':automatic,'approval_required':reviewed,'opening_review_required':reviewed,'minimum_seconds':0})
                             if render_now and document:
                                 store.approve_storyboard(project['id'], project['revision'])
                                 project = store.load(project['id'])
@@ -560,7 +566,7 @@ def make_server(port=8765, root=ROOT, directory=None):
                         plan = json.loads((folder/'visuals.json').read_text(encoding='utf-8')) if (folder/'visuals.json').is_file() else None
                         project = store.create(video.topic, document_from_video(video, plan))
                         return self.json_response(jobs.present(project), 201)
-                    match = re.fullmatch(r'/api/projects/([a-f0-9]{12})/(save|task|long-save|approve|accept|delete|reopen|accept-visual|discard-visual|shot)', path)
+                    match = re.fullmatch(r'/api/projects/([a-f0-9]{12})/(save|task|long-save|approve|approve-opening|accept|delete|reopen|accept-visual|discard-visual|shot)', path)
                     if match:
                         current = store.load(match[1])
                         jobs.workspaces.require_active(match[1])
@@ -586,6 +592,9 @@ def make_server(port=8765, root=ROOT, directory=None):
                         if match[2] == 'accept':
                             from backend.services.creator_workflow import accept
                             return self.json_response(jobs.present(accept(jobs, current)))
+                        if match[2] == 'approve-opening':
+                            from backend.services.opening_review import approve
+                            return self.json_response(jobs.present(approve(jobs, current, body.get('preview_key'))))
                         if match[2] == 'approve':
                             if 'long_video' in current:
                                 raise ValueError('Approve the chapter storyboard through chapter review.')
