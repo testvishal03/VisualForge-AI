@@ -89,6 +89,8 @@ export type Beat = {
 export type Bookend = {text: string; audio: string; duration: number; beats: Beat[]; title?: string;
   /** Cold open before the welcome: the hook line and the scene (1-based) shown behind it. */
   hook?: {line: string; scene: number};
+  /** Measured local intro cues; the topic illustration stays visible throughout. */
+  opening?: {channel: string; welcomeAt: number; promiseAt: number; outcomes: string[]};
   /** Outro quick check: shown from the start, question spoken at `ask`, answer at `reveal`, gone at `end`. */
   quiz?: {question: string; options: string[]; answer: number; ask: number; reveal: number; end: number}};
 

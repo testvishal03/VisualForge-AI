@@ -208,7 +208,7 @@ class EditorStore:
 def renderer_version(root):
     files = [*sorted((root/'renderer/src').rglob('*.ts')), *sorted((root/'renderer/src').rglob('*.tsx')), root/'renderer/remotion.config.ts']
     if (root/'renderer/package-lock.json').is_file():files.append(root/'renderer/package-lock.json')
-    files += [p for p in [root/'backend/services/teaching_plan.py',root/'backend/services/code_examples.py',root/'backend/services/visual_storytelling.py',root/'backend/services/scene_direction.py',root/'backend/services/choreography.py',root/'backend/services/shot_direction.py',root/'backend/services/visual_actions.py',root/'backend/services/scene_cache.py'] if p.is_file()]
+    files += [p for p in [root/'backend/services/bookends.py',root/'backend/services/teaching_plan.py',root/'backend/services/code_examples.py',root/'backend/services/visual_storytelling.py',root/'backend/services/scene_direction.py',root/'backend/services/choreography.py',root/'backend/services/shot_direction.py',root/'backend/services/visual_actions.py',root/'backend/services/scene_cache.py'] if p.is_file()]
     return fingerprint([file_hash(p) for p in files])
 
 

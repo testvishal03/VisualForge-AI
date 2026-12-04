@@ -16,15 +16,17 @@ class BookendTextTests(unittest.TestCase):
 
     def test_intro_briefly_brands_the_channel_and_names_the_lesson(self):
         lines = bookends.texts(self.series, {'id': 'p2'}, 'What Is Machine Learning? Explained Visually for Beginners', self.style)
-        self.assertIn('Welcome to VisualForge AI.', lines['intro'])
-        self.assertIn("Today, let's answer one big question: What Is Machine Learning?", lines['intro'])
+        self.assertTrue(lines['intro'].startswith('What Is Machine Learning? Welcome to VisualForge AI,'))
+        self.assertIn('where we make ideas visible.', lines['intro'])
+        self.assertIn("We'll answer that question", lines['intro'])
+        self.assertNotIn('Subscribe', lines['intro'])
         self.assertIn('Next time, we\'ll explore AI vs ML vs Deep Learning.', lines['outro'])
         for ask in ('Quick recap:', 'Thanks for watching VisualForge AI', 'like and share', 'Subscribe'):
             self.assertIn(ask, lines['outro'])
 
     def test_defaults_without_series_or_next_topic(self):
         lines = bookends.texts(None, {'id': 'x'}, 'Linear Regression: A Visual Guide', {'showIntro': True, 'showOutro': True})
-        self.assertEqual(lines['intro'], "Welcome to VisualForge AI. Today, we'll make Linear Regression easy to understand with a clear example.")
+        self.assertEqual(lines['intro'], "How does Linear Regression work? Welcome to VisualForge AI, where we make ideas visible. Today, we'll build a clear picture of Linear Regression, step by step.")
         self.assertIn('Quick recap: We broke this idea into clear steps.', lines['outro'])
         self.assertNotIn('Next time', lines['outro'])
 
@@ -53,13 +55,14 @@ class BookendTextTests(unittest.TestCase):
         listed = {**self.series, 'topics': ['What is Machine Learning?', 'AI vs ML']}
         self.assertEqual(bookends.display_title(listed, {'id': 'p2'}, 'First sentence'), 'AI vs ML')
         self.assertEqual(bookends.display_title(None, {'id': 'x'}, 'Plain title'), 'Plain title')
-        self.assertIn("Welcome to VisualForge AI. Today, let's answer one big question: What Is Machine Learning?",
+        self.assertIn("What Is Machine Learning? Welcome to VisualForge AI, where we make ideas visible.",
                       bookends.texts(self.series, seo, 'This playlist teaches ML', self.style)['intro'])
 
     def test_hook_is_spoken_before_a_branded_welcome(self):
         project = {'id': 'p1', 'source': {'seo': {'titles': ['Linear Regression'], 'hook': {'line': 'Can a line predict prices?', 'scene': 2}}}}
         intro = bookends.texts(None, project, 'x', {'showIntro': True})['intro']
-        self.assertEqual(intro, "Can a line predict prices? Welcome to VisualForge AI. Today, we'll make Linear Regression easy to understand with a clear example.")
+        self.assertTrue(intro.startswith('Can a line predict prices? Welcome to VisualForge AI,'))
+        self.assertLess(intro.index('Welcome'), intro.index('Today'))
         words = [{'text': w, 'start': i * .4, 'end': i * .4 + .3} for i, w in enumerate(intro.split())]
         style = {'intro': {'hook': {'line': 'x', 'scene': 2}, 'beats': [{'text': intro, 'start': 0, 'end': 15, 'words': words}]}}
         welcome_at = intro.split().index('Welcome') * .4
@@ -69,6 +72,27 @@ class BookendTextTests(unittest.TestCase):
     def test_spoken_topic(self):
         self.assertEqual(bookends.spoken_topic('Decision Trees (Visual Guide) - Part 1'), 'Decision Trees')
         self.assertEqual(bookends.spoken_topic('K-Means Clustering Explained in 5 Minutes'), 'K-Means Clustering')
+
+    def test_topic_specific_learning_promise_follows_channel_without_early_cta(self):
+        from backend.services.seo import validate
+        seo = validate({'titles': ['Tokens and Context Windows'], 'learning': [
+            'how text becomes tokens', 'what fits inside a context window', 'why earlier details can be left out']})
+        project = {'source': {'seo': seo}, 'document': {'scenes': [
+            {'narration': 'Why does AI miss an earlier message? Tokens represent pieces of text.', 'headline': 'Tokens'}]}}
+        intro = bookends.texts(None, project, 'Tokens and Context Windows', {'showIntro': True})['intro']
+        self.assertTrue(intro.startswith('Why does AI miss an earlier message? Welcome'))
+        self.assertIn("You'll see how text becomes tokens", intro)
+        self.assertLess(intro.index('Welcome'), intro.index("You'll see"))
+        self.assertNotIn('subscribe', intro.lower())
+        self.assertLess(len(intro.split()), 70)
+        for bad in ('a string', [], ['word ' * 11], ['line\nbreak'], [None]):
+            with self.assertRaises(ValueError):
+                validate({'titles': ['Topic'], 'learning': bad})
+
+    def test_custom_intro_retains_author_text_and_does_not_get_a_fallback_hook(self):
+        intro = bookends.texts({'intro_script': 'Hello from {channel}. Today: {topic}.'},
+                               {'id': 'p1'}, 'Tokens', {'showIntro': True})['intro']
+        self.assertEqual(intro, 'Hello from VisualForge AI. Today: Tokens.')
 
 
 class BookendTimingTests(unittest.TestCase):

@@ -43,7 +43,7 @@ NARRATION RULES
   changes with every paragraph.
 - Do not say "in this video" or "we'll explore".
 - Do not greet viewers, name the channel, or ask them to like, share or subscribe: the app adds a spoken
-  channel welcome before the first paragraph and a sign-off with the next topic after the recap.
+  topic hook, short channel welcome, and learning promise before the first paragraph, plus a sign-off after the recap.
 
 VISUAL RULES
 After EVERY paragraph, add a fenced block that designs that scene's 2D animation:
@@ -199,7 +199,7 @@ After the last visual block, add ONE block that the app uses for publishing (it 
  "description": "...",
  "tags": ["...", "..."],
  "hashtags": ["...", "...", "..."],
- "thumbnail": {...}, "hook": {...}, "shorts": [...], "parts": [...]}
+ "thumbnail": {...}, "hook": {...}, "learning": ["how the mechanism works", "why its limits matter"], "shorts": [...], "parts": [...]}
 ```
 
 - titles: 5 high-click-through options, best first. 45–60 characters each. Put the main search keyword in the
@@ -222,6 +222,10 @@ After the last visual block, add ONE block that the app uses for publishing (it 
 - hook: {"line": "Can a computer learn without being given rules?", "scene": number} — the cold open, spoken in the first
   seconds before the channel welcome, over the finished visual of "scene". One curiosity question or surprising claim
   of at most 12 words that the video answers; "scene" is the most striking visual (often the same as the thumbnail's).
+- learning: 1-3 specific learning outcomes actually explained by the script, each at most 10 words and 90 characters.
+  Use speakable clauses beginning with how, why, or what, such as "how text becomes tokens" or "why context has limits".
+  The app speaks these after its short channel introduction; do not repeat the channel welcome in narration.
+  Keep the combined hook, channel line, and promise concise; start useful teaching immediately afterward.
 - shorts: 2-3 vertical YouTube Shorts cut from this video: [{"scenes": [3, 4], "topic": "Why tokens split text", "hook": "...", "title": "..."}].
   Each uses 1-3 CONSECUTIVE scenes (15-60 seconds of narration) that make sense on their own, start strong and
   end on a payoff. The first spoken sentence must name the subject and make sense without the full video.

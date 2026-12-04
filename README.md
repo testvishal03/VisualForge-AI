@@ -21,6 +21,13 @@ choose **Approve opening & render full video**. A changed script, visual, voice,
 theme, or renderer invalidates the approval. This does not mark the finished video accepted or advance
 the playlist. Existing projects and unattended queues retain their previous workflow.
 
+Default narrated intros use **topic hook → short channel introduction → learning promise**. The
+topic illustration stays visible while the channel name appears; there is no separate full-screen
+agenda interruption. Copied Claude/ChatGPT scripts can include `learning` in the publish block:
+1–3 short outcomes beginning with “how”, “why”, or “what”, each at most 10 words. Older scripts use
+their own scene headings and a topic-based hook. Custom intro scripts and disabled intro settings
+remain supported. Generate an updated video to apply the new intro to an existing export.
+
 **Owner's guide:** [docs/GUIDE.md](docs/GUIDE.md) covers making an episode step by step, every clarity feature and its setting, YouTube (including viewer retention), backups, the release check, and what to do when something goes wrong.
 
 ## Hand-designed scene visuals (best quality)

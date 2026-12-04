@@ -82,6 +82,48 @@ def intro_line(values):
     return f"Welcome to {values['channel']}. {lesson}"
 
 
+def opening_plan(workspace, project, title, style):
+    """A short hook, consistent channel line, and a source-grounded learning promise."""
+    workspace = workspace or {}
+    topic = spoken_topic(display_title(workspace, project, title))
+    scenes = (project.get('document') or {}).get('scenes') or []
+    hook = hook_of(project)
+    if not hook:
+        question = next((part.strip() for part in re.split(r'(?<=[.!?])\s+', scenes[0].get('narration', ''))
+                         if part.strip().endswith('?') and 3 <= len(part.strip()) <= 90
+                         and len(part.split()) <= 16), None) if scenes else None
+        short_topic = ' '.join(topic.rstrip('.?!').split()[:10])[:65].rstrip()
+        line = question or (topic if topic.endswith('?') and len(topic) <= 90 else f'How does {short_topic} work?')
+        chosen = next((i for i, scene in enumerate(scenes, 1) if scene.get('visual', {}).get('canvas')), 1)
+        hook = {'line': line, 'scene': chosen}
+    outcomes = ((project.get('source') or {}).get('seo') or {}).get('learning') or []
+    if outcomes:
+        from backend.services.seo import learning
+        outcomes = learning(outcomes)
+    else:
+        # Older/local scripts use their own headings, never a guessed curriculum.
+        for scene in scenes:
+            headline = scene.get('headline', '').strip().rstrip('.!?')
+            if not headline or len(headline.split()) > 7 or len(headline) > 70:
+                continue
+            if re.search(r'\b(intro|introduction|overview|recap|summary|outro|subscribe|conclusion)\b', headline, re.I):
+                continue
+            if headline.casefold() in {topic.rstrip('.!?').casefold(), *(x.casefold() for x in outcomes)}:
+                continue
+            outcomes.append(headline)
+            if len(outcomes) == 2:
+                break
+    channel = (workspace.get('channel_name') or DEFAULT_CHANNEL).strip()
+    welcome = f'Welcome to {channel}, where we make ideas visible.'
+    if outcomes:
+        joined = outcomes[0] if len(outcomes) == 1 else ', '.join(outcomes[:-1]) + ', and ' + outcomes[-1]
+        clause = all(re.match(r'^(how|why|what|when|where)\b', x, re.I) for x in outcomes)
+        promise = f"Today: {topic.rstrip('.?!')}. " + ('You\'ll see ' if clause else 'The learning path: ') + joined + '.'
+    else:
+        promise = "We'll answer that question with a clear, step-by-step explanation." if topic.endswith('?') else f"Today, we'll build a clear picture of {topic.rstrip('.?!')}, step by step."
+    return {'hook': hook, 'welcome': welcome, 'promise': promise, 'outcomes': outcomes[:3]}
+
+
 def takeaway(project):
     """A short spoken recap from the final lesson scene, with safe fallbacks for older projects."""
     scenes = ((project.get('document') or {}).get('scenes') or [])
@@ -140,14 +182,18 @@ def texts(workspace, project, title, style):
     for which, default in (('intro', intro_line), ('outro', outro_line)):
         if style.get(FLAG[which]) and values['topic']:
             custom = workspace.get(f'{which}_script')
-            text = fill(custom, values) if custom else default(values)
+            if which == 'intro' and not custom:
+                opening = opening_plan(workspace, project, title, style)
+                text = f"{opening['welcome']} {opening['promise']}"
+            else:
+                text = fill(custom, values) if custom else default(values)
             if text:
                 result[which] = text
     check = quiz_of(project, style)
     if check and 'outro' in result:
         # The quick check comes first in the outro: a question, a moment to guess, the answer.
         result['outro'] = f"{check['text']} {result['outro']}"
-    cold = hook_of(project)
+    cold = (hook_of(project) if workspace.get('intro_script') else opening_plan(workspace, project, title, style)['hook']) if 'intro' in result else None
     if cold and 'intro' in result:
         # Keep the hook as a cold open, then let the branded intro welcome viewers into the lesson.
         result['intro'] = f"{cold['line']} {result['intro']}"
@@ -183,7 +229,9 @@ def narrate(jobs, project, data, folder, py):
     style = data['style']
     find = getattr(jobs.workspaces, 'for_project', None)
     workspace = find(project['id']) if find else None
-    lines = texts(workspace, project, data.get('title'), style)
+    context = getattr(jobs, 'bookend_context', lambda p: p)(project)
+    title = context.get('bookend_title', data.get('title'))
+    lines = texts(workspace, context, title, style)
     if not lines:
         return
     order = [which for which in ('intro', 'outro') if which in lines]
@@ -198,7 +246,7 @@ def narrate(jobs, project, data, folder, py):
     spoken = json.loads(output.read_text(encoding='utf-8'))['scenes']
     for which, scene in zip(order, spoken):
         style[which] = {'text': scene['narration'], 'audio': scene['audio'], 'duration': scene['duration'], 'beats': scene['beats']}
-    check = quiz_of(project, style)
+    check = quiz_of(context, style)
     if check and 'outro' in style:
         from backend.services.quiz import timed as timed_quiz
         shown = timed_quiz(check, style['outro']['beats'])
@@ -206,10 +254,19 @@ def narrate(jobs, project, data, folder, py):
             style['outro']['quiz'] = shown
     if 'intro' in style:
         # The intro shows the same title the voice announces.
-        style['intro']['title'] = display_title(workspace, project, data.get('title'))[:120]
-        cold = hook_of(project)
+        style['intro']['title'] = display_title(workspace, context, title)[:120]
+        opening = opening_plan(workspace, context, title, style)
+        cold = hook_of(context) if (workspace or {}).get('intro_script') else opening['hook']
         if cold:
             style['intro']['hook'] = {'line': cold['line'], 'scene': min(cold['scene'], len(data['scenes']))}
+        if not (workspace or {}).get('intro_script'):
+            from backend.services.director import sentences
+            parts = sentences(opening['hook']['line'] + ' ' + opening['welcome'])
+            beats = style['intro']['beats']
+            welcome_at = LEAD_FRAMES / FPS + (beats[len(sentences(opening['hook']['line']))]['start'] if len(beats) > len(sentences(opening['hook']['line'])) else 0)
+            promise_at = LEAD_FRAMES / FPS + (beats[len(parts)]['start'] if len(beats) > len(parts) else style['intro']['duration'])
+            style['intro']['opening'] = {'channel': (workspace or {}).get('channel_name') or DEFAULT_CHANNEL,
+                                        'welcomeAt': welcome_at, 'promiseAt': promise_at, 'outcomes': opening['outcomes']}
 
 
 def hook_end(style):
@@ -217,6 +274,8 @@ def hook_end(style):
     intro = style.get('intro') or {}
     if not intro.get('hook'):
         return 0.0
+    if intro.get('opening'):
+        return intro['opening']['welcomeAt']
     for beat in intro['beats']:
         for word in beat.get('words') or []:
             if ''.join(c for c in word['text'] if c.isalpha()).casefold() == 'welcome':

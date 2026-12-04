@@ -1,5 +1,6 @@
 import {AbsoluteFill, useCurrentFrame, useVideoConfig} from 'remotion';
-import type {Scene, VideoData} from '../types';
+import type {Bookend, Scene, VideoData} from '../types';
+import {openingMentions} from '../opening';
 import {along, arrowEnds, BG, BOX_SUB, BOX_TITLE, boxSize, BUBBLE, bubbleSize, canvasCamera, COLORS, fitText, PANEL, PILL, placed, plotMapper, reveal, SIZES, tableSize, gridRows, textWidth, treeLayout, wrap, type CanvasElement, type ColorKeyEntry, type PlacedNode} from '../canvas';
 import {Caption} from './Caption';
 import {ConceptIcon, conceptIcon} from './ConceptIcon';
@@ -530,7 +531,7 @@ const typed = (e: CanvasElement, t: number) => e.typing ? Math.floor((e.text ?? 
 export const drawable = (elements: CanvasElement[]) => elements.map(e => e.icon && !iconName(e.icon) ? {...e, icon: undefined} : e);
 
 /** A canvas's elements as they stand at time `t` (seconds into the scene), in 1920x1080 SVG units. */
-export function CanvasArt({elements: given, t, previous}: {elements: CanvasElement[]; t: number; previous?: CanvasElement[]}) {
+export function CanvasArt({elements: given, t, previous, intro}: {elements: CanvasElement[]; t: number; previous?: CanvasElement[]; intro?: {voice:Bookend;t:number}}) {
   // An element shown at the end of the previous scene with the same id and type continues: it is on
   // screen from the first frame and glides to its new place, so the two scenes read as one story.
   const before = new Map((previous ?? []).filter(e => e.id && e.tOut === undefined).map(e => [`${e.id}:${e.type}`, e]));
@@ -547,7 +548,8 @@ export function CanvasArt({elements: given, t, previous}: {elements: CanvasEleme
       const p = carried(e) ? 1 : reveal(t, e.t, e.type === 'stamp' ? .4 : e.type === 'arrow' || e.type === 'line' ? .6 : .5);
       const out = (e.tOut === undefined ? 1 : 1 - reveal(t, e.tOut, .4))*(e.tDim === undefined ? 1 : 1 - .65*reveal(t, e.tDim, .5));
       if (p <= 0 || out <= 0) return null;
-      const glow = Math.max(0, ...[e.tPulse, ...(e.tSpoken ?? [])].filter(m => m !== undefined).map(m => 1 - Math.abs(t - m! - .4)/.6));
+      const mentions = intro ? openingMentions(intro.voice,e.text || e.label || e.name || '') : [e.tPulse, ...(e.tSpoken ?? [])].filter(m => m !== undefined) as number[];
+      const glow = Math.max(0, ...mentions.map(m => 1 - Math.abs((intro?.t ?? t) - m - .4)/.6));
       // A glow plus a small pop around the element's own centre: readable on a phone, not just on a monitor.
       return <g key={i} opacity={out} style={glow ? {filter: `drop-shadow(0 0 ${26*glow}px ${color(e.color)})`, transform: `scale(${1 + .06*glow})`,
         transformBox: 'fill-box', transformOrigin: 'center'} : undefined}>

@@ -1,4 +1,4 @@
-import {AbsoluteFill, useCurrentFrame, useVideoConfig} from 'remotion';
+import {AbsoluteFill, Freeze, useCurrentFrame, useVideoConfig} from 'remotion';
 import type {Bookend, Scene, VideoData} from '../types';
 import {BOOKEND_LEAD_FRAMES} from '../timeline';
 import {Caption} from './Caption';
@@ -10,6 +10,7 @@ import {EXIT_SECONDS, clamp01, easeOut, isIllustrated, lightVideo} from '../tran
 import {fitLabel} from '../labels';
 import {BrandMark} from './Branding';
 import {MotionScene} from './MotionScene';
+import {openingMentions, openingStage} from '../opening';
 
 type Look = {base:string;ink:string;muted:string;accent:string;panel:string;line:string};
 
@@ -97,11 +98,47 @@ function HookOpen({data, voice, t, fade}:{data:VideoData; voice:Bookend; t:numbe
   </AbsoluteFill>;
 }
 
-/** Opening title: brand, lesson title, and the topics this video covers. When narrated, it follows the welcome line. */
+/** One topic illustration stays on screen through hook, channel identity, and learning promise. */
+function ContinuousIntro({data,voice}:{data:VideoData;voice:Bookend}) {
+  const frame=useCurrentFrame(),{fps,durationInFrames}=useVideoConfig(),t=frame/fps;
+  const scene=data.scenes[(voice.hook?.scene ?? 1)-1] ?? data.scenes[0];
+  const colors=look(scene,data.style?.theme,lightVideo(data.scenes));
+  const stage=openingStage(voice,t),opening=voice.opening!;
+  const outcomes=opening.outcomes.filter(label=>openingMentions(voice,label).some(at=>at<=t+.02));
+  const brand=easeOut((t-opening.welcomeAt)/.35),promise=easeOut((t-opening.promiseAt)/.4);
+  const fade=1-easeOut((t-(durationInFrames/fps-EXIT_SECONDS))/EXIT_SECONDS);
+  const heading=stage==='hook'?voice.hook!.line:voice.title || data.title;
+  const fit=fitLabel(heading,1660,52,40);
+  return <AbsoluteFill style={{background:colors.base,fontFamily:font,color:colors.ink,opacity:fade}}>
+    <div style={{position:'absolute',left:110,top:34,display:'flex',alignItems:'center',gap:16,opacity:brand}}>
+      <BrandMark data={data} size={56} t={t} start={opening.welcomeAt} accent={colors.accent} ink={colors.ink}/>
+      <span style={{fontSize:27,fontWeight:750,color:colors.accent}}>{opening.channel}</span>
+    </div>
+    <div style={{position:'absolute',left:110,right:110,top:112,fontSize:fit.fontSize,lineHeight:1.12,fontWeight:800,letterSpacing:-1}}>
+      {fit.lines.join(' ')}
+    </div>
+    <div style={{position:'absolute',left:110,right:110,top:320,bottom:150,overflow:'hidden',transform:`scale(${1+.015*clamp01(t/Math.max(1,voice.duration))})`}}>
+      {scene.canvas ? <svg viewBox="0 110 1920 840" style={{width:'100%',height:'100%'}}>
+        <CanvasArt elements={scene.canvas.elements} t={scene.duration+5} intro={{voice,t}}/>
+      </svg> : scene.visual ? <Freeze frame={Math.round((scene.duration+1)*fps)}>
+        <div style={{position:'absolute',inset:0,transform:'scale(.76)',transformOrigin:'center'}}>
+          <MotionScene scene={scene} style={{theme:'ocean',brand:'VISUALFORGE / LEARN',...data.style,topicMap:false}} globalFrame={frame} first guide={false} light={lightVideo(data.scenes)}/>
+        </div>
+      </Freeze> : <div style={{fontSize:46,lineHeight:1.4,textAlign:'center',padding:80}}>{scene.body}</div>}
+    </div>
+    {stage==='promise'&&outcomes.length>0&&<div style={{position:'absolute',left:110,right:110,top:244,color:colors.muted,fontSize:25,lineHeight:1.3,opacity:promise}}>
+      {outcomes.join('  ·  ')}
+    </div>}
+    <BookendCaption voice={voice} t={t} colors={colors}/>
+  </AbsoluteFill>;
+}
+
+/** Older/custom intros retain their original title treatment. */
 export function IntroScene({data}:{data:VideoData}) {
   const frame = useCurrentFrame(), {fps, durationInFrames} = useVideoConfig(), t = frame/fps, total = durationInFrames/fps;
   const colors = look(data.scenes[0], data.style?.theme, lightVideo(data.scenes));
   const voice = data.style?.intro;
+  if(voice?.opening)return <ContinuousIntro data={data} voice={voice}/>;
   const exit = easeOut((t - (total - EXIT_SECONDS))/EXIT_SECONDS);
   // A cold open (hook line over a striking scene) runs until "Welcome" is spoken.
   const hookEnd = voice?.hook ? (cue(voice, /^welcome$/i) ?? LEAD + (voice.beats[0]?.end ?? 0)) : 0;

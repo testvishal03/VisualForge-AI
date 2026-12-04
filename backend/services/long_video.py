@@ -158,6 +158,9 @@ def nested_jobs(jobs, project):
                 **({'agenda':[t.strip()[:160] for t in titles]} if len(titles)>1 else {})}
     nested.workspaces.style = chapter_style
     nested.workspaces.for_project = lambda _: jobs.workspaces.for_project(project['id'])
+    # Bookends introduce the episode, even when its first/last render is a chapter.
+    nested.bookend_context = lambda child: {**child, 'id': project['id'], 'topic': project['topic'],
+                                            'source': project.get('source', {}), 'bookend_title': project['topic']}
     return nested
 
 

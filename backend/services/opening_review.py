@@ -113,7 +113,7 @@ def preview(jobs, project, folder):
         nested = nested_jobs(jobs, project)
         first = nested.store.load(project['long_video']['chapters'][0]['id'])
         sample['_opening_style'] = nested.workspaces.style(first['id'])
-        sample['source'] = first.get('source', {})
+        sample['bookend_title'] = project['topic']
     # Internal render action uses the real narration, authored visuals and workspace style.
     jobs._perform(sample, 'opening_sample', None, '', folder)
     jobs.state.update(result_kind='opening_review', message='Opening preview ready. Watch it, revise if needed, then approve the full render.')

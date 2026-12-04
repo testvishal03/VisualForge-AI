@@ -56,6 +56,10 @@ export function validateVideoData(value: unknown): asserts value is VideoData {
       ||!Number.isFinite(voice.duration)||voice.duration<=0||voice.duration>60||!Array.isArray(voice.beats)||!voice.beats.length
       ||voice.title!==undefined&&!text(voice.title,120)
       ||voice.hook!==undefined&&(which!=='intro'||!text(voice.hook.line,100)||!Number.isSafeInteger(voice.hook.scene)||voice.hook.scene<1||voice.hook.scene>data.scenes!.length)
+      ||voice.opening!==undefined&&(which!=='intro'||!voice.hook||!text(voice.opening.channel,120)
+        ||!Number.isFinite(voice.opening.welcomeAt)||!Number.isFinite(voice.opening.promiseAt)
+        ||voice.opening.welcomeAt<0||voice.opening.promiseAt<voice.opening.welcomeAt||voice.opening.promiseAt>voice.duration+BOOKEND_LEAD_FRAMES/30
+        ||!Array.isArray(voice.opening.outcomes)||voice.opening.outcomes.length>3||voice.opening.outcomes.some(o=>!text(o,90)))
       ||voice.quiz!==undefined&&(which!=='outro'||!text(voice.quiz.question,200)||!Array.isArray(voice.quiz.options)||voice.quiz.options.length!==2||voice.quiz.options.some(o=>!text(o,60))
         ||![0,1].includes(voice.quiz.answer)||!(0<=voice.quiz.ask&&voice.quiz.ask<voice.quiz.reveal&&voice.quiz.reveal<voice.quiz.end&&voice.quiz.end<=voice.duration+1))))throw new Error(`Invalid ${which} narration.`);
     voice?.beats.forEach((beat,i)=>validateBeatWords(beat,`${which} beat ${i+1}`));

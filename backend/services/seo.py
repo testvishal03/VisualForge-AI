@@ -47,7 +47,7 @@ def extract(text):
 
 def validate(block):
     """A clean copy of the publish block, or ValueError naming the problem."""
-    if not isinstance(block, dict) or set(block) - {'titles', 'description', 'tags', 'hashtags', 'thumbnail', 'shorts', 'hook', 'parts'}:
+    if not isinstance(block, dict) or set(block) - {'titles', 'description', 'tags', 'hashtags', 'thumbnail', 'shorts', 'hook', 'parts', 'learning'}:
         raise ValueError('expected {"titles": [...], "description": "...", "tags": [...], "hashtags": [...], "thumbnail": {...}}')
     titles = block.get('titles', [])
     if not isinstance(titles, list) or not 1 <= len(titles) <= 8 or any(not isinstance(t, str) or not t.strip() for t in titles):
@@ -76,11 +76,25 @@ def validate(block):
         result['shorts'] = shorts(block['shorts'])
     if 'hook' in block:
         result['hook'] = hook(block['hook'])
+    if 'learning' in block:
+        result['learning'] = learning(block['learning'])
     if 'parts' in block:
         # The episode's parts, named for its YouTube chapters; scene numbers are checked against the script later.
         from backend.services.sections import validate as validate_parts
         result['parts'] = validate_parts(block['parts'], None)
     return result
+
+
+def learning(items):
+    """Short, speakable learning outcomes for the opening; optional on older scripts."""
+    if not isinstance(items, list) or not 1 <= len(items) <= 3 or any(
+            not isinstance(item, str) or not item.strip() or len(item) > 90 or len(item.split()) > 10
+            or any(ord(c) < 32 for c in item) for item in items):
+        raise ValueError('learning must list 1 to 3 outcomes, each at most 10 words and 90 characters')
+    clean = list(dict.fromkeys(re.sub(r'\s+', ' ', item).strip().rstrip('.!?') for item in items))
+    if any(not item for item in clean):
+        raise ValueError('learning outcomes must contain words')
+    return clean
 
 
 def shorts(specs):

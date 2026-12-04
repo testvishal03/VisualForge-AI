@@ -110,6 +110,10 @@ class OpeningTests(unittest.TestCase):
         self.assertFalse(props['style']['endScreen'])
         self.assertTrue(props['style']['showIntro'])
         self.assertTrue(props['style']['intro']['audio'])
+        intro = props['style']['intro']
+        self.assertGreater(intro['opening']['welcomeAt'], 0)
+        self.assertGreater(intro['opening']['promiseAt'], intro['opening']['welcomeAt'])
+        self.assertLessEqual(intro['opening']['promiseAt'], intro['duration']+.3)
         self.assertTrue(all(s.get('audio') and s.get('beats') for s in props['scenes']))
         self.assertEqual([s['narration'] for s in props['scenes']],
                          [s['narration'] for s in saved['document']['scenes'][:len(props['scenes'])]])

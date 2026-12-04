@@ -404,7 +404,8 @@ class EditorJobs:
             if parts:
                 data['style']['sections'] = parts
         # Narrated bookends already include their own measured audio and title treatment.
-        if data['scenes'][0].get('choreography',{}).get('layout')=='intro':data['style']['showIntro']=False
+        # A topic/title scene is not a channel introduction. Suppress only an authored welcome.
+        if data['scenes'][0].get('choreography',{}).get('layout')=='intro' and data['scenes'][0]['narration'].strip().casefold().startswith(('welcome to ', 'hello and welcome')):data['style']['showIntro']=False
         if data['scenes'][-1].get('choreography',{}).get('layout')=='outro':data['style']['showOutro']=False
         if action in {'preview','motion','style_preview','story_preview'}:
             data['style']={**data['style'],'showIntro':False,'showOutro':False}
